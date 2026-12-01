@@ -186,8 +186,8 @@ catalogs:
       specifier: 4.1.5
       version: 4.1.5
     '@enfect/oxlint':
-      specifier: ^0.10.0
-      version: 0.10.0
+      specifier: ^0.10.1
+      version: 0.10.1
     '@jsquash/avif':
       specifier: ^2.1.1
       version: 2.1.1
@@ -243,7 +243,7 @@ importers:
         version: 0.73.4
       '@enfect/oxlint':
         specifier: 'catalog:'
-        version: 0.10.0
+        version: 0.10.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -519,8 +519,8 @@ packages:
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
 
-  '@enfect/oxlint@0.10.0':
-    resolution: {integrity: sha512-A5VEkq8tV8FDRnvK0/AAQePX5iszZ6FlBIwWOsnb6EJFUDURwUIxpJvv3R5sXINId2zkYk1DIjOhpP4W0YsbHg==}
+  '@enfect/oxlint@0.10.1':
+    resolution: {integrity: sha512-UuhRFRoPQ/LRp4JxqAG85qN0H+DKMiA7ThS2nbE3mCkMPyUCznqhgDn8y8WvfKy5Kbst96tjfAVMZk63pqM1zg==}
 
   '@fallow-cli/darwin-arm64@3.48.0':
     resolution: {integrity: sha512-02Q+EE78MQXiv6mAE+8NuGPFn1xUs6GdUqGpce5EtX57yudJxUqWYW/kK1Fp6Jv+weU1YHE5+ydk274FcUocBQ==}
@@ -1497,11 +1497,11 @@ packages:
     peerDependencies:
       effect: ^4.0.0
 
-  effect@4.1.0:
-    resolution: {integrity: sha512-lGx2MJJyrXA8RZb2UpQ/0Nkb5Utaimby7oD92+18noBxLPE85IFOvptdzau8dvcxAOwfwHo9iqapbKeFzqQM/Q==}
-
   effect@4.1.5:
     resolution: {integrity: sha512-xyR20KhQI0vg2gD8ILUSQRTTESEYJ0JKdP+QD8J37xbwPTqXRxFM/l0+vUVD9fuSvoYruoTqyt33C4FZv1s4TQ==}
+
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -2063,11 +2063,11 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@enfect/oxlint@0.10.0':
+  '@enfect/oxlint@0.10.1':
     dependencies:
       '@oxlint/plugins': 1.94.0
-      effect: 4.1.0
-      effect-oxlint: 0.4.0(effect@4.1.0)
+      effect: 4.1.7
+      effect-oxlint: 0.4.0(effect@4.1.7)
 
   '@fallow-cli/darwin-arm64@3.48.0':
     optional: true
@@ -2650,14 +2650,14 @@ snapshots:
 
   dom-accessibility-api@0.5.16: {}
 
-  effect-oxlint@0.4.0(effect@4.1.0):
+  effect-oxlint@0.4.0(effect@4.1.7):
     dependencies:
       '@oxlint/plugins': 1.94.0
-      effect: 4.1.0
-
-  effect@4.1.0: {}
+      effect: 4.1.7
 
   effect@4.1.5: {}
+
+  effect@4.1.7: {}
 
   es-module-lexer@2.3.2: {}
 
