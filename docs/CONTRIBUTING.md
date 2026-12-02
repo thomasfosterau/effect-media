@@ -31,7 +31,7 @@ Dependabot ([dependabot.yml](../.github/dependabot.yml)) opens every update week
 
 Every external version lives in the catalog in [pnpm-workspace.yaml](../pnpm-workspace.yaml) (`catalogMode: strict`); `package.json` files reference only `catalog:` (or `catalog:peers` for peer ranges). `effect-tsgo patch` supports only specific TypeScript, Oxlint and tsrs versions, so move `vite-plus`, `typescript` and `@effect/tsgo` together.
 
-Workflows pin actions by exact tag, locked to commits by `.github/workflows/actions.lock`: run `gh actions-lock` after changing a `uses:`. The Lockfile workflow verifies it.
+Workflows pin each action to a full commit SHA with its version in a comment (`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both.
 
 The core must run on every runtime (Node, Bun, Deno, browsers, Cloudflare Workers): no Node built-ins and no DOM types in `packages/effect-media/src`. Platform APIs belong in the backend package that adapts them, and a backend keeps any runtime-specific entry point in its own subpath module (such as `effect-media-wasm/WasmNode`), checked separately from the portable rest.
 
