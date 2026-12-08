@@ -183,8 +183,8 @@ catalogs:
       specifier: 0.74.2
       version: 0.74.2
     '@effect/vitest':
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.1
+      version: 4.2.1
     '@enfect/oxlint':
       specifier: ^0.10.1
       version: 0.10.1
@@ -207,8 +207,8 @@ catalogs:
       specifier: ^26.6.11
       version: 26.6.11
     effect:
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.1
+      version: 4.2.1
     fallow:
       specifier: 3.54.0
       version: 3.54.0
@@ -261,13 +261,13 @@ importers:
     dependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.1)
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
       '@thomasfosterau/effect-media':
         specifier: workspace:*
         version: link:../effect-media
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@types/node@26.6.11)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(typescript@7.0.2)(yaml@2.9.1))
@@ -286,13 +286,13 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.1)
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -311,7 +311,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.1)
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
       '@thomasfosterau/effect-media':
         specifier: workspace:*
         version: link:../effect-media
@@ -323,7 +323,7 @@ importers:
         version: 26.6.11
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -354,7 +354,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.1)
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
       '@thomasfosterau/effect-media':
         specifier: workspace:*
         version: link:../effect-media
@@ -366,7 +366,7 @@ importers:
         version: 26.6.11
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -510,10 +510,10 @@ packages:
     resolution: {integrity: sha512-ywb00ksyRWXlWKF0TxCuhZ1eHBGB39eZ+PuJLM7jkORWaWsz5wifo8mtDnMOaURs4i7NtmI++vCe6WOpicUb9w==}
     hasBin: true
 
-  '@effect/vitest@4.1.7':
-    resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
+  '@effect/vitest@4.2.1':
+    resolution: {integrity: sha512-7F/u/v1xbegPssiyTjGUzpFe2U0V/+jJ4I0KgPPjdc4HNHb35fDPJBWd57Ok8GdT2EDF9n8DIa6EHMcFCCFQfg==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.1
       vitest: '>=5.0.0 <6.0.0'
 
   '@emnapi/runtime@1.11.3':
@@ -1500,6 +1500,9 @@ packages:
   effect@4.1.7:
     resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
+
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
 
@@ -2051,9 +2054,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.74.2
       '@effect/tsgo-win32-x64': 0.74.2
 
-  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.1)':
+  '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.1)':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.1
       vitest: 5.1.1(@types/node@26.6.11)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(typescript@7.0.2)(yaml@2.9.1))
 
   '@emnapi/runtime@1.11.3':
@@ -2654,6 +2657,8 @@ snapshots:
       effect: 4.1.7
 
   effect@4.1.7: {}
+
+  effect@4.2.1: {}
 
   es-module-lexer@2.3.2: {}
 
