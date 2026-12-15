@@ -19,7 +19,7 @@ catalog:
   "@jsquash/resize": ^2.1.1
   "@jsquash/webp": ^1.5.0
   "@enfect/oxlint": ^0.10.1
-  "@types/node": ^26.6.11
+  "@types/node": ^26.6.12
   effect: 4.2.1
   fallow: 3.58.0
   sharp: ^0.35.6
