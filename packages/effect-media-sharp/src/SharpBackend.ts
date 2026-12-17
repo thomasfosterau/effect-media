@@ -9,6 +9,7 @@ import {
   ImageBackend,
   quality,
   encodeWith,
+  tryApply,
   tryDecode,
   unsupported,
   type EncodeOptions,
@@ -46,11 +47,13 @@ const toRaster = ({ data, info }: { readonly data: Buffer; readonly info: Output
     data: new Uint8Array(data.buffer, data.byteOffset, data.length),
   });
 
-const fromRaw = (pipeline: Sharp): Effect.Effect<Raster.RasterImage> =>
-  // A failure here is a bug (the plan only produces valid operations), so it is a defect.
-  Effect.tryPromise(() =>
+const fromRaw = (
+  operation: Operation,
+  pipeline: Sharp,
+): Effect.Effect<Raster.RasterImage, MediaError.TransformError> =>
+  tryApply(name, operation, () =>
     pipeline.raw({ depth: "uchar" }).toBuffer({ resolveWithObject: true }),
-  ).pipe(Effect.orDie, Effect.map(toRaster));
+  ).pipe(Effect.map(toRaster));
 
 const toSharp = (image: Raster.RasterImage): Sharp =>
   sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } });
@@ -116,15 +119,16 @@ const encode = (image: Raster.RasterImage, options: EncodeOptions) =>
 const apply = (
   image: Raster.RasterImage,
   operation: Operation,
-): Effect.Effect<Raster.RasterImage> =>
-  Operation.match(operation, {
+): Effect.Effect<Raster.RasterImage, MediaError.TransformError> => {
+  const run = (pipeline: Sharp) => fromRaw(operation, pipeline);
+  return Operation.match(operation, {
     Resample: ({ width, height, kernel }) =>
       // libvips samples nearest neighbour differently; the core one keeps every backend identical.
       kernel === "nearest"
         ? Effect.succeed(Raster.resizeNearest(image, width, height))
-        : fromRaw(toSharp(image).resize(width, height, { fit: "fill", kernel })),
+        : run(toSharp(image).resize(width, height, { fit: "fill", kernel })),
     Crop: ({ rect }) =>
-      fromRaw(
+      run(
         toSharp(image).extract({
           left: rect.x,
           top: rect.y,
@@ -132,11 +136,10 @@ const apply = (
           height: rect.height,
         }),
       ),
-    Rotate: ({ degrees }) => fromRaw(toSharp(image).rotate(degrees)),
-    Flip: ({ axis }) =>
-      fromRaw(axis === "horizontal" ? toSharp(image).flop() : toSharp(image).flip()),
+    Rotate: ({ degrees }) => run(toSharp(image).rotate(degrees)),
+    Flip: ({ axis }) => run(axis === "horizontal" ? toSharp(image).flop() : toSharp(image).flip()),
     Pad: (pad) =>
-      fromRaw(
+      run(
         toSharp(image).extend({
           top: pad.top,
           right: pad.right,
@@ -146,6 +149,7 @@ const apply = (
         }),
       ),
   });
+};
 
 /** The sharp backend. sharp loads its native addon when this module is imported. */
 export const layer: Layer.Layer<ImageBackend> = Layer.succeed(ImageBackend, {

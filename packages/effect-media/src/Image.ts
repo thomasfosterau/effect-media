@@ -19,7 +19,8 @@ export type ImageError =
   | MediaError.UnsupportedFormat
   | MediaError.UnsupportedOperation
   | MediaError.InvalidDimensions
-  | MediaError.ResourceLimitExceeded;
+  | MediaError.ResourceLimitExceeded
+  | MediaError.TransformError;
 
 /** A decoded image and the EXIF orientation it was stored with. */
 export interface Decoded {
