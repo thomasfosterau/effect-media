@@ -118,4 +118,27 @@ describe("Transform.plan", () => {
     const result = Transform.plan({ width: 60_000, height: 10 }, [Transform.pad({ left: 6000 })]);
     assert.isTrue(Result.isFailure(result));
   });
+
+  it("checks every intermediate against the pixel budget, not just the output", () => {
+    const failure = (result: ReturnType<typeof Transform.plan>) =>
+      Result.match(result, { onFailure: (error) => error._tag, onSuccess: () => "none" });
+    // Each side is in range, but 60000 × 60000 is 3.6 billion pixels.
+    assert.strictEqual(
+      failure(Transform.plan({ width: 10, height: 10 }, [Transform.resize({ width: 60_000 })])),
+      "ResourceLimitExceeded",
+    );
+    // A small output can still need a huge intermediate.
+    const padThenCrop = [
+      Transform.pad({ right: 9000, bottom: 9000 }),
+      Transform.crop(0, 0, 10, 10),
+    ];
+    assert.strictEqual(
+      failure(Transform.plan({ width: 10, height: 10 }, padThenCrop)),
+      "ResourceLimitExceeded",
+    );
+    assert.strictEqual(
+      failure(Transform.plan({ width: 10, height: 10 }, padThenCrop, 1, { maxPixels: 10 ** 9 })),
+      "none",
+    );
+  });
 });

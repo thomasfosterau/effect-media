@@ -6,7 +6,11 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Option from "effect/Option";
+import * as Encoded from "./Encoded.ts";
 import { EncodedImage } from "./Encoded.ts";
+import * as Dimensions from "./internal/dimensions.ts";
+import * as Limits from "./Limits.ts";
 import {
   DecodeError,
   EncodeError,
@@ -121,3 +125,28 @@ export const encodeWith = <I>(
     ? Effect.fail(unsupported(backend, imageFormatMediaType[options.format], "encode"))
     : tryEncode(backend, options.format, () => encoder(image, options));
 };
+
+/**
+ * Checks the size an image's header declares against the current
+ * {@link Limits.Limits} before any pixels are allocated, so a small file that
+ * claims to be huge fails with `ResourceLimitExceeded` instead of exhausting
+ * memory. A format whose size the library can read but whose header gives none
+ * fails with `DecodeError`; other formats pass, and the decoder must guard them.
+ */
+export const checkDeclaredSize = (
+  backend: string,
+  image: EncodedImage,
+): Effect.Effect<void, DecodeError | ResourceLimitExceeded> =>
+  Option.match(Encoded.dimensions(image), {
+    onSome: (size) => Limits.ensurePixels(size, { backend, mediaType: image.mediaType }),
+    onNone: () =>
+      Option.exists(Encoded.format(image), Dimensions.readable)
+        ? Effect.fail(
+            new DecodeError({
+              backend,
+              mediaType: image.mediaType,
+              reason: "the header does not give the image size",
+            }),
+          )
+        : Effect.void,
+  });

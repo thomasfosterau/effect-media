@@ -14,7 +14,7 @@ import {
   type EncodeOptions,
   type Encoders,
 } from "@thomasfosterau/effect-media/ImageBackend";
-import * as MediaError from "@thomasfosterau/effect-media/MediaError";
+import * as Limits from "@thomasfosterau/effect-media/Limits";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import { Operation } from "@thomasfosterau/effect-media/Transform";
@@ -25,9 +25,6 @@ import * as Option from "effect/Option";
 import sharp, { type Color as SharpColor, type OutputInfo, type Sharp } from "sharp";
 
 const name = "sharp";
-
-// sharp's default `limitInputPixels`.
-const maxInputPixels = 0x3fff * 0x3fff;
 
 const decodable: ReadonlyArray<MediaType.ImageFormat> = [
   "avif",
@@ -68,20 +65,17 @@ const decode = (image: EncodedImage) =>
     if (Option.isNone(format)) {
       return yield* unsupported(name, image.mediaType, "decode");
     }
-    const metadata = yield* tryDecode(name, image, () => sharp(image.bytes).metadata());
-    const pixels = (metadata.width ?? 0) * (metadata.height ?? 0);
-    if (pixels > maxInputPixels) {
-      return yield* new MediaError.ResourceLimitExceeded({
-        backend: name,
-        mediaType: image.mediaType,
-        limit: "pixels",
-        value: pixels,
-        maximum: maxInputPixels,
-      });
-    }
+    const { maxPixels } = yield* Limits.Limits;
+    const metadata = yield* tryDecode(name, image, () =>
+      sharp(image.bytes, { limitInputPixels: false }).metadata(),
+    );
+    yield* Limits.ensurePixels(
+      { width: metadata.width ?? 0, height: metadata.height ?? 0 },
+      { backend: name, mediaType: image.mediaType },
+    );
     // No `.rotate()`: pixels come back as stored, and `Transform.autoOrient` turns them.
     const decoded = yield* tryDecode(name, image, () =>
-      sharp(image.bytes, { failOn: "error" })
+      sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })
         .toColourspace("srgb")
         .ensureAlpha()
         .raw({ depth: "uchar" })
