@@ -102,6 +102,39 @@ export class ResourceLimitExceeded extends Schema.TaggedError<
   }
 }
 
+/**
+ * The backend failed to apply a planned operation, for example because the
+ * engine ran out of memory or refused the image size.
+ */
+export class TransformError extends Schema.TaggedError<
+  TransformError,
+  { readonly brand: unique symbol }
+>()("TransformError", {
+  ...common,
+  operation: Schema.String,
+  reason: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.backend} could not apply ${this.operation}: ${this.reason}`;
+  }
+}
+
+/**
+ * The backend could not be built, such as when its codecs fail to load. A
+ * caller that can't recover turns it into a defect with `Layer.orDie`.
+ */
+export class BackendUnavailable extends Schema.TaggedError<
+  BackendUnavailable,
+  { readonly brand: unique symbol }
+>()("BackendUnavailable", {
+  ...common,
+  reason: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.backend} is unavailable: ${this.reason}`;
+  }
+}
+
 /** Any error a media backend can raise. */
 export type MediaError =
   | DecodeError
@@ -109,4 +142,6 @@ export type MediaError =
   | UnsupportedFormat
   | UnsupportedOperation
   | InvalidDimensions
-  | ResourceLimitExceeded;
+  | ResourceLimitExceeded
+  | TransformError
+  | BackendUnavailable;

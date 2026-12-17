@@ -14,7 +14,9 @@ import * as Limits from "./Limits.ts";
 import {
   DecodeError,
   EncodeError,
+  BackendUnavailable,
   type ResourceLimitExceeded,
+  TransformError,
   UnsupportedFormat,
   type UnsupportedOperation,
 } from "./MediaError.ts";
@@ -63,7 +65,7 @@ export class ImageBackend extends Context.Service<
     readonly apply: (
       image: RasterImage,
       operation: Operation,
-    ) => Effect.Effect<RasterImage, UnsupportedOperation>;
+    ) => Effect.Effect<RasterImage, UnsupportedOperation | TransformError>;
   }
 >()("@thomasfosterau/effect-media/ImageBackend") {}
 
@@ -91,6 +93,31 @@ export const tryDecode = <A>(
         reason: Predicate.isError(cause) ? cause.message : "unknown failure",
         cause,
       }),
+  });
+
+const reasonOf = (cause: unknown): string =>
+  Predicate.isError(cause) ? cause.message : "unknown failure";
+
+/** Runs an engine's promise for one operation, reporting a rejection as `TransformError`. */
+export const tryApply = <A>(
+  backend: string,
+  operation: Operation,
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, TransformError> =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (cause) =>
+      new TransformError({ backend, operation: operation._tag, reason: reasonOf(cause), cause }),
+  });
+
+/** Runs a backend's setup promise, reporting a rejection as `BackendUnavailable`. */
+export const tryLoad = <A>(
+  backend: string,
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, BackendUnavailable> =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (cause) => new BackendUnavailable({ backend, reason: reasonOf(cause), cause }),
   });
 
 /** Runs a codec's encoding promise, reporting a rejection as `EncodeError`. */

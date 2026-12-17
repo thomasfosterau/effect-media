@@ -7,6 +7,7 @@ import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Image from "@thomasfosterau/effect-media/Image";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
 import type { ImageBackend } from "@thomasfosterau/effect-media/ImageBackend";
+import type * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import * as Transform from "@thomasfosterau/effect-media/Transform";
@@ -95,7 +96,10 @@ const startOfFrame = (bytes: Uint8Array): number =>
   bytes.findIndex((byte, i) => byte === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2));
 
 /** Registers the suite for a backend. */
-export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): void => {
+export const suite = (
+  name: string,
+  backend: Layer.Layer<ImageBackend, MediaError.BackendUnavailable>,
+): void => {
   describe(`${name} conformance`, () => {
     layer(backend, { timeout: "60 seconds" })((it) => {
       describe("decode", () => {

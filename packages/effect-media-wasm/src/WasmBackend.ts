@@ -19,6 +19,7 @@ import {
   quality,
   encodeWith,
   tryDecode,
+  tryLoad,
   unsupported,
   type EncodeOptions,
   type Encoders,
@@ -183,6 +184,7 @@ const apply = (
   image: Raster.RasterImage,
   operation: Operation,
 ): Effect.Effect<Raster.RasterImage> =>
+  // The core kernels only throw on an operation the plan never produces, so a throw is a defect.
   Effect.sync(() =>
     Operation.match(operation, {
       Resample: ({ width, height, kernel }) => resample(image, width, height, kernel),
@@ -198,8 +200,10 @@ const apply = (
  * fetches its `.wasm` file next to its own module, which works in browsers,
  * Deno and bundlers that copy the files.
  */
-export const make = (modules?: Modules): Effect.Effect<ImageBackend["Service"]> =>
-  Effect.tryPromise(async () => {
+export const make = (
+  modules?: Modules,
+): Effect.Effect<ImageBackend["Service"], MediaError.BackendUnavailable> =>
+  tryLoad(name, async () => {
     const m = modules;
     await Promise.all([
       m === undefined ? initAvifDecode() : initAvifDecode(m.avifDecode),
@@ -212,12 +216,16 @@ export const make = (modules?: Modules): Effect.Effect<ImageBackend["Service"]> 
       m === undefined ? initWebpEncode() : initWebpEncode(m.webpEncode),
     ]);
     return { name, decode, encode, apply };
-    // Codecs that cannot load are a deployment problem, not something to recover from.
-  }).pipe(Effect.orDie);
+  });
 
 /** The backend, with each codec fetching its own `.wasm` file. */
-export const layer: Layer.Layer<ImageBackend> = Layer.effect(ImageBackend, make());
+export const layer: Layer.Layer<ImageBackend, MediaError.BackendUnavailable> = Layer.effect(
+  ImageBackend,
+  make(),
+);
 
 /** The backend, from codec modules compiled by the caller. */
-export const layerWithModules = (modules: Modules): Layer.Layer<ImageBackend> =>
+export const layerWithModules = (
+  modules: Modules,
+): Layer.Layer<ImageBackend, MediaError.BackendUnavailable> =>
   Layer.effect(ImageBackend, make(modules));
