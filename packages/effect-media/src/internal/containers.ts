@@ -21,6 +21,7 @@ import {
   toLe24,
   toLe32,
 } from "./bytes.ts";
+import * as Iptc from "./iptc.ts";
 import { scan } from "./scan.ts";
 import { EXIF_HEADER, TIFF_BIG, TIFF_LITTLE } from "./tiff.ts";
 
@@ -35,10 +36,20 @@ export type Change = Data.TaggedEnum<{
 
 export const Change = Data.taggedEnum<Change>();
 
+/**
+ * What to do with metadata outside EXIF and XMP that can say where a photo was
+ * taken: a JPEG's IPTC-IIM (the Photoshop APP13 segment), and whatever follows
+ * the primary image (MPF secondary images, maker trailers), which can carry
+ * EXIF of its own. Other containers have none of these.
+ */
+export type Extras = "keep" | "removeLocation" | "remove";
+
 /** EXIF is a TIFF structure without its `Exif\0\0` header; XMP is a serialized packet. */
 export interface Changes {
   readonly exif: Change;
   readonly xmp: Change;
+  /** `keep` unless given. */
+  readonly extras?: Extras;
 }
 
 /** The metadata found in a file. An XMP packet that cannot be read, such as a compressed one, is `Some(None)`. */
@@ -99,6 +110,63 @@ const isExifSegment = (bytes: Uint8Array, segment: Segment): boolean =>
 const isXmpSegment = (bytes: Uint8Array, segment: Segment): boolean =>
   isApp1With(bytes, segment, XMP_HEADER) || isApp1With(bytes, segment, XMP_EXTENSION_HEADER);
 
+const MAX_SEGMENT = 0xffff;
+
+const MPF_HEADER = [...asciiBytes("MPF"), 0];
+
+const isMpfSegment = (bytes: Uint8Array, segment: Segment): boolean =>
+  segment.marker === 0xe2 && startsWith(bytes, MPF_HEADER, segment.start + 4);
+
+const isPhotoshopSegment = (bytes: Uint8Array, segment: Segment): boolean =>
+  segment.marker === 0xed && Iptc.isPhotoshop(bytes.subarray(segment.start + 4, segment.end));
+
+// The entropy-coded data stuffs every 0xFF it holds, so the first EOI after the
+// scan starts ends the primary image; anything after it is another image or a trailer.
+const primaryEnd = (bytes: Uint8Array, scanAt: number): number => {
+  const eoi = bytes.findIndex((byte, i) => i > scanAt && byte === 0xff && bytes[i + 1] === 0xd9);
+  return eoi === -1 ? bytes.length : eoi + 2;
+};
+
+// What `extras` does to a segment: keep it, drop it, or replace it.
+const extraChange = (
+  bytes: Uint8Array,
+  segment: Segment,
+  extras: Extras,
+): "keep" | "drop" | Uint8Array => {
+  if (extras === "keep") {
+    return "keep";
+  }
+  if (isMpfSegment(bytes, segment)) {
+    // Its offsets point at the images after the primary, which go too.
+    return "drop";
+  }
+  if (!isPhotoshopSegment(bytes, segment)) {
+    return "keep";
+  }
+  if (extras === "remove") {
+    return "drop";
+  }
+  const payload = bytes.subarray(segment.start + 4, segment.end);
+  return Option.match(Iptc.withoutLocation(payload), {
+    onNone: (): "drop" => "drop",
+    onSome: (edited) =>
+      edited === payload
+        ? "keep"
+        : edited.length + 2 > MAX_SEGMENT
+          ? "drop"
+          : concat([[0xff, 0xed], toBe32(edited.length + 2).slice(2), edited]),
+  });
+};
+
+// Whether `extras` would change anything in a JPEG.
+const changesExtras = (bytes: Uint8Array, extras: Extras): boolean =>
+  Option.exists(
+    jpegSegments(bytes),
+    ({ segments, scanAt }) =>
+      primaryEnd(bytes, scanAt) < bytes.length ||
+      segments.some((segment) => extraChange(bytes, segment, extras) !== "keep"),
+  );
+
 // The marker segments before the start of scan, and where the scan starts.
 export const jpegSegments = (
   bytes: Uint8Array,
@@ -145,8 +213,6 @@ const findJpeg = (bytes: Uint8Array): Found =>
     }),
   });
 
-const MAX_SEGMENT = 0xffff;
-
 const app1 = (header: ReadonlyArray<number>, payload: Uint8Array): Uint8Array =>
   concat([[0xff, 0xe1], toBe32(2 + header.length + payload.length).slice(2), header, payload]);
 
@@ -171,14 +237,22 @@ const replaceJpeg = (bytes: Uint8Array, changes: Changes): Result.Result<Uint8Ar
       // JFIF requires its APP0 segment first; new metadata goes straight after it.
       const leading = kept.findIndex((segment) => segment.marker !== 0xe0);
       const split = leading === -1 ? kept.length : leading;
-      const range = ({ start, end }: Segment) => bytes.subarray(start, end);
+      const extras = changes.extras ?? "keep";
+      const range = (segment: Segment): ReadonlyArray<Uint8Array> => {
+        const change = extraChange(bytes, segment, extras);
+        return change === "keep"
+          ? [bytes.subarray(segment.start, segment.end)]
+          : change === "drop"
+            ? []
+            : [change];
+      };
       return Result.succeed(
         concat([
           [0xff, 0xd8],
-          ...kept.slice(0, split).map(range),
+          ...kept.slice(0, split).flatMap(range),
           ...added,
-          ...kept.slice(split).map(range),
-          bytes.subarray(scanAt),
+          ...kept.slice(split).flatMap(range),
+          bytes.subarray(scanAt, extras === "keep" ? bytes.length : primaryEnd(bytes, scanAt)),
         ]),
       );
     },
@@ -740,12 +814,18 @@ export const find = (bytes: Uint8Array): Found =>
     onSome: (container) => finders[container](bytes),
   });
 
+// Only JPEG has extras to change.
+const nothingToChange = (bytes: Uint8Array, changes: Changes): boolean =>
+  isKeep(changes.exif) &&
+  isKeep(changes.xmp) &&
+  !(Option.contains(containerOf(bytes), "jpeg") && changesExtras(bytes, changes.extras ?? "keep"));
+
 /** Applies changes to an image file's metadata. */
 export const replace = (
   bytes: Uint8Array,
   changes: Changes,
 ): Result.Result<Uint8Array, WriteError> =>
-  isKeep(changes.exif) && isKeep(changes.xmp)
+  nothingToChange(bytes, changes)
     ? Result.succeed(bytes)
     : Option.match(containerOf(bytes), {
         onNone: () =>
@@ -754,3 +834,37 @@ export const replace = (
           ),
         onSome: (container) => replacers[container](bytes, changes),
       });
+
+/**
+ * Whether a file holds more than one EXIF block or main XMP packet. Only the
+ * first is read, so an edit that must reach every copy replaces them all.
+ */
+export const hasDuplicates = (bytes: Uint8Array): boolean =>
+  Option.match(containerOf(bytes), {
+    onNone: () => false,
+    onSome: (container) => {
+      const count = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
+      if (container === "jpeg") {
+        return Option.exists(
+          jpegSegments(bytes),
+          ({ segments }) =>
+            count(segments.map((s) => isExifSegment(bytes, s))) ||
+            count(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
+        );
+      }
+      if (container === "png") {
+        const { chunks } = pngChunks(bytes);
+        return (
+          count(chunks.map((c) => c.type === "eXIf")) ||
+          count(chunks.map((c) => isXmpChunk(bytes, c)))
+        );
+      }
+      if (container === "webp") {
+        const chunks = webpChunks(bytes);
+        return (
+          count(chunks.map((c) => c.type === "EXIF")) || count(chunks.map((c) => c.type === "XMP "))
+        );
+      }
+      return false;
+    },
+  });

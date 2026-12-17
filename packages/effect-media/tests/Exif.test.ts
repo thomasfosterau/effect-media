@@ -667,10 +667,130 @@ describe("Exif", () => {
       assertNone(Containers.find(out).xmp);
     });
 
+    it("removes a packet whole when a location namespace is the default", () => {
+      const unprefixed = ascii(
+        `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description>` +
+          `<City xmlns="http://ns.adobe.com/photoshop/1.0/">Sydney</City>` +
+          `</rdf:Description></rdf:RDF></x:xmpmeta>`,
+      );
+      const out = written(Exif.stripLocation(riff(vp8l(), ["XMP ", unprefixed])));
+      assertNone(Containers.find(out).xmp);
+    });
+
     it("leaves a file without location as it is", () => {
       const quiet = ascii(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF/></x:xmpmeta>`);
       const file = riff(vp8l(), ["XMP ", quiet]);
       assert.strictEqual(written(Exif.stripLocation(file)), file);
+    });
+  });
+
+  describe("location outside the first EXIF and XMP", () => {
+    const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
+      Result.match(result, {
+        onFailure: (error) => assert.fail(error.message),
+        onSuccess: (bytes) => bytes,
+      });
+    const segment = (marker: number, payload: ReadonlyArray<number>) => [
+      0xff,
+      marker,
+      ...be16(2 + payload.length),
+      ...payload,
+    ];
+    const exifSegment = (data: Uint8Array) => segment(0xe1, [...ascii("Exif"), 0, 0, ...data]);
+    // SOI, the segments, a scan holding a stuffed 0xFF, EOI, then whatever follows.
+    const jpegOf = (
+      segments: ReadonlyArray<ReadonlyArray<number>>,
+      trailer: ReadonlyArray<number> = [],
+    ) =>
+      Uint8Array.from([
+        0xff,
+        0xd8,
+        ...segments.flat(),
+        0xff,
+        0xda,
+        0,
+        2,
+        0x12,
+        0xff,
+        0x00,
+        0x34,
+        0xff,
+        0xd9,
+        ...trailer,
+      ]);
+    const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+    const noGps = tiff({ ifd0: [field(Exif.Tag.Make, 2, "Fujifilm")] });
+
+    const dataset = (record: number, number: number, value: string) => [
+      0x1c,
+      record,
+      number,
+      ...be16(value.length),
+      ...ascii(value),
+    ];
+    const resource = (id: number, data: ReadonlyArray<number>) => [
+      ...ascii("8BIM"),
+      ...be16(id),
+      0,
+      0,
+      ...be32(data.length),
+      ...data,
+      ...(data.length % 2 === 1 ? [0] : []),
+    ];
+    const iptc = [
+      ...dataset(2, 120, "Harbour at dusk"),
+      ...dataset(2, 90, "Sydney"),
+      ...dataset(2, 101, "Australia"),
+    ];
+    const photoshop = segment(0xed, [
+      ...ascii("Photoshop 3.0"),
+      0,
+      ...resource(0x0404, iptc),
+      ...resource(
+        0x0425,
+        Array.makeBy(16, () => 7),
+      ),
+      ...resource(0x03ed, [1, 2, 3, 4]),
+    ]);
+
+    it("rewrites every EXIF block, not just the first", () => {
+      const file = jpegOf([exifSegment(noGps), exifSegment(sample)]);
+      const out = written(Exif.stripLocation(file));
+      assert.strictEqual(text(out).split("Exif\0\0").length - 1, 1);
+      const exif = some(Exif.read(out));
+      assertNone(Exif.location(exif));
+      assert.deepStrictEqual(Exif.make(exif), Option.some("Fujifilm"));
+    });
+
+    it("removes IPTC location datasets and keeps the others", () => {
+      const out = written(Exif.stripLocation(jpegOf([photoshop])));
+      assert.include(text(out), "Harbour at dusk");
+      assert.notInclude(text(out), "Sydney");
+      assert.notInclude(text(out), "Australia");
+      // The digest of the old IPTC block goes; other resources stay.
+      assert.notInclude(text(out), "8BIM\x04\x25");
+      assert.include(text(out), "8BIM\x03\xed");
+      const quiet = jpegOf([
+        segment(0xed, [...ascii("Photoshop 3.0"), 0, ...resource(0x0404, dataset(2, 5, "T"))]),
+      ]);
+      assert.strictEqual(written(Exif.stripLocation(quiet)), quiet);
+    });
+
+    it("drops an IPTC block it cannot read, and strip drops IPTC whole", () => {
+      const broken = jpegOf([segment(0xed, [...ascii("Photoshop 3.0"), 0, ...ascii("8BIM")])]);
+      assert.notInclude(text(written(Exif.stripLocation(broken))), "Photoshop");
+      assert.notInclude(text(written(Exif.strip(jpegOf([photoshop])))), "Photoshop");
+    });
+
+    it("removes images after the primary one, with their MPF index", () => {
+      const secondary = [...jpegOf([exifSegment(sample)])];
+      const mpf = segment(0xe2, [...ascii("MPF"), 0, 1, 2, 3, 4]);
+      const file = jpegOf([exifSegment(noGps), mpf], secondary);
+      const out = written(Exif.stripLocation(file));
+      assert.deepStrictEqual([...out.subarray(-2)], [0xff, 0xd9]);
+      assert.notInclude(text(out), "MPF");
+      assert.strictEqual(text(out).split("Exif\0\0").length - 1, 1);
+      assert.isBelow(out.length, file.length - secondary.length);
     });
   });
 });

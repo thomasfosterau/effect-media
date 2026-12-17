@@ -145,43 +145,58 @@ const removeIfFound = (found: Option.Option<unknown>): Containers.Change =>
 
 /**
  * Removes the EXIF and XMP metadata from an image file, without re-encoding
- * the image. HEIF and AVIF keep the space, blanked. Unchanged when there is none.
+ * the image, and is the safest way to publish a photo privately. In a JPEG it
+ * also removes IPTC metadata (the Photoshop APP13 segment) and anything after
+ * the primary image, such as MPF secondary images and maker trailers, which can
+ * carry EXIF of their own. HEIF and AVIF keep the space, blanked. Unchanged
+ * when there is nothing to remove.
  */
 export const strip = (bytes: Uint8Array): Result.Result<Uint8Array, WriteError> => {
   const found = Containers.find(bytes);
   return Containers.replace(bytes, {
     exif: removeIfFound(found.exif),
     xmp: removeIfFound(found.xmp),
+    extras: "remove",
   });
 };
 
 /**
  * Removes where an image was taken and keeps its other metadata: the GPS
- * directory of its EXIF, and the GPS, city, state, country and IPTC location
- * properties of its XMP. An XMP packet that cannot be edited safely, such as a
- * compressed one, is removed whole. Unchanged when there is no location.
+ * directory of its EXIF, the GPS, city, state, country and IPTC location
+ * properties of its XMP, and, in a JPEG, the IPTC-IIM location datasets (city,
+ * sub-location, state, country and content location). An XMP packet that
+ * cannot be edited safely, such as a compressed one or one that binds a
+ * location namespace as the default, is removed whole, as is an IPTC block
+ * that cannot be read. A file with several EXIF blocks or XMP packets keeps
+ * only the first of each, edited. In a JPEG, images after the primary one (MPF
+ * secondary images, maker trailers) are removed, since their own metadata is
+ * not read. Unchanged when there is no location.
  */
 export const stripLocation = (bytes: Uint8Array): Result.Result<Uint8Array, WriteError> => {
   const found = Containers.find(bytes);
-  const exif = Option.match(
-    Option.filter(Option.flatMap(found.exif, fromTiff), (e) => HashMap.has(e.directories, "gps")),
-    {
-      onNone: () => Containers.Change.Keep(),
-      onSome: (e) => Containers.Change.Set({ bytes: toTiff(removeDirectory(e, "gps")) }),
-    },
-  );
+  // Setting a block replaces every copy of it, so duplicates are never kept.
+  const rewriteAll = Containers.hasDuplicates(bytes);
+  const exif = Option.match(Option.flatMap(found.exif, fromTiff), {
+    onNone: () => Containers.Change.Keep(),
+    onSome: (e) =>
+      HashMap.has(e.directories, "gps")
+        ? Containers.Change.Set({ bytes: toTiff(removeDirectory(e, "gps")) })
+        : rewriteAll
+          ? Containers.Change.Set({ bytes: toTiff(e) })
+          : Containers.Change.Keep(),
+  });
   const xmp = Option.match(found.xmp, {
     onNone: () => Containers.Change.Keep(),
     onSome: (packet) =>
       Option.match(Option.flatMap(packet, Xmp.withoutLocation), {
         onNone: () => Containers.Change.Remove(),
         onSome: (edited) =>
-          Option.exists(packet, (original) => original === edited)
+          !rewriteAll && Option.exists(packet, (original) => original === edited)
             ? Containers.Change.Keep()
             : Containers.Change.Set({ bytes: edited }),
       }),
   });
-  return Containers.replace(bytes, { exif, xmp });
+  return Containers.replace(bytes, { exif, xmp, extras: "removeLocation" });
 };
 
 // --- editing -------------------------------------------------------------------
