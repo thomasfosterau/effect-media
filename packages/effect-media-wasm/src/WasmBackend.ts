@@ -31,6 +31,8 @@ import { Operation, type Kernel } from "@thomasfosterau/effect-media/Transform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 
 const name = "wasm";
@@ -63,6 +65,42 @@ export const moduleFiles = {
   webpDecode: "@jsquash/webp/codec/dec/webp_dec.wasm",
   webpEncode: "@jsquash/webp/codec/enc/webp_enc_simd.wasm",
 } as const satisfies { readonly [K in keyof Modules]: string };
+
+type Codec = keyof Modules;
+
+/** Where each codec's module comes from: compiled already, or compiled on first use. */
+export type ModuleSource = Modules | ((codec: Codec) => PromiseLike<WebAssembly.Module>);
+
+const initializers = {
+  avifDecode: Option.match({ onNone: () => initAvifDecode(), onSome: initAvifDecode }),
+  avifEncode: Option.match({ onNone: () => initAvifEncode(), onSome: initAvifEncode }),
+  jpegDecode: Option.match({ onNone: () => initJpegDecode(), onSome: initJpegDecode }),
+  jpegEncode: Option.match({ onNone: () => initJpegEncode(), onSome: initJpegEncode }),
+  png: (module) => initPng(Option.getOrUndefined(module)),
+  resize: (module) => initResize(Option.getOrUndefined(module)),
+  webpDecode: Option.match({ onNone: () => initWebpDecode(), onSome: initWebpDecode }),
+  webpEncode: Option.match({ onNone: () => initWebpEncode(), onSome: initWebpEncode }),
+} satisfies {
+  readonly [K in Codec]: (module: Option.Option<WebAssembly.Module>) => PromiseLike<object | void>;
+};
+
+const moduleOf = async (
+  source: Option.Option<ModuleSource>,
+  codec: Codec,
+): Promise<Option.Option<WebAssembly.Module>> =>
+  Option.match(source, {
+    onNone: () => Option.none(),
+    onSome: async (from) =>
+      Option.some(Predicate.isFunction(from) ? await from(codec) : from[codec]),
+  });
+
+const load = (
+  source: Option.Option<ModuleSource>,
+  codec: Codec,
+): Effect.Effect<void, MediaError.BackendUnavailable> =>
+  tryLoad(name, async () => {
+    await initializers[codec](await moduleOf(source, codec));
+  });
 
 // The codecs read `.buffer` whole, so hand them memory of their own.
 const ownBuffer = (bytes: Uint8Array): ArrayBuffer => bytes.slice().buffer;
@@ -118,14 +156,41 @@ const encoders: Encoders<Raster.RasterImage> = {
     ),
 };
 
-const decode = (image: EncodedImage) =>
+type Ready = (codec: Codec) => Effect.Effect<void>;
+
+type CodecFor = { readonly [F in MediaType.ImageFormat]?: Codec };
+
+const decoderCodec = {
+  avif: "avifDecode",
+  jpeg: "jpegDecode",
+  png: "png",
+  webp: "webpDecode",
+} as const satisfies CodecFor;
+
+const encoderCodec = {
+  avif: "avifEncode",
+  jpeg: "jpegEncode",
+  png: "png",
+  webp: "webpEncode",
+} as const satisfies CodecFor;
+
+const codecFor = (table: CodecFor, format: MediaType.ImageFormat): Option.Option<Codec> =>
+  Option.fromUndefinedOr(table[format]);
+
+const readyFor = (ready: Ready, table: CodecFor, format: MediaType.ImageFormat) =>
+  Option.match(codecFor(table, format), { onNone: () => Effect.void, onSome: ready });
+
+const decode = (ready: Ready) => (image: EncodedImage) =>
   Option.match(
-    Option.flatMapNullishOr(MediaType.toImageFormat(image.mediaType), (format) => decoders[format]),
+    Option.flatMap(MediaType.toImageFormat(image.mediaType), (format) =>
+      Option.map(Option.fromUndefinedOr(decoders[format]), (run) => ({ format, run })),
+    ),
     {
       onNone: () => Effect.fail(unsupported(name, image.mediaType, "decode")),
       // The codecs allocate whatever the header asks for, so check it first.
-      onSome: (run) =>
+      onSome: ({ format, run }) =>
         checkDeclaredSize(name, image).pipe(
+          Effect.andThen(readyFor(ready, decoderCodec, format)),
           Effect.andThen(tryDecode(name, image, () => run(ownBuffer(image.bytes)))),
           Effect.flatMap(
             Option.match({
@@ -155,8 +220,10 @@ const decode = (image: EncodedImage) =>
     },
   );
 
-const encode = (image: Raster.RasterImage, options: EncodeOptions) =>
-  encodeWith(name, encoders, image, options);
+const encode = (ready: Ready) => (image: Raster.RasterImage, options: EncodeOptions) =>
+  readyFor(ready, encoderCodec, options.format).pipe(
+    Effect.andThen(encodeWith(name, encoders, image, options)),
+  );
 
 // Squoosh's resampler, by index; nearest neighbour comes from the core.
 const resizeMethod = {
@@ -194,7 +261,14 @@ const resample = (
   );
 };
 
-const apply = (
+const apply =
+  (ready: Ready) =>
+  (image: Raster.RasterImage, operation: Operation): Effect.Effect<Raster.RasterImage> =>
+    Operation.guards.Resample(operation) && operation.kernel !== "nearest"
+      ? ready("resize").pipe(Effect.andThen(applyLoaded(image, operation)))
+      : applyLoaded(image, operation);
+
+const applyLoaded = (
   image: Raster.RasterImage,
   operation: Operation,
 ): Effect.Effect<Raster.RasterImage> =>
@@ -213,27 +287,38 @@ const apply = (
     ),
   );
 
+/** How {@link make} loads the codecs. */
+export interface Options {
+  /**
+   * Load every codec while building the backend, so one that cannot load fails
+   * the layer. By default each codec loads on first use, and one that cannot
+   * load is a defect there.
+   */
+  readonly eager?: boolean;
+}
+
 /**
- * Initialises the codecs and builds the backend. Without `modules`, each codec
- * fetches its `.wasm` file next to its own module, which works in browsers,
- * Deno and bundlers that copy the files.
+ * Builds the backend. Without `modules`, each codec fetches its `.wasm` file
+ * next to its own module, which works in browsers, Deno and bundlers that copy
+ * the files. A codec loads once, the first time an image needs it.
  */
 export const make = (
-  modules?: Modules,
+  modules?: ModuleSource,
+  options?: Options,
 ): Effect.Effect<ImageBackend["Service"], MediaError.BackendUnavailable> =>
-  tryLoad(name, async () => {
-    const m = modules;
-    await Promise.all([
-      m === undefined ? initAvifDecode() : initAvifDecode(m.avifDecode),
-      m === undefined ? initAvifEncode() : initAvifEncode(m.avifEncode),
-      m === undefined ? initJpegDecode() : initJpegDecode(m.jpegDecode),
-      m === undefined ? initJpegEncode() : initJpegEncode(m.jpegEncode),
-      initPng(m?.png),
-      initResize(m?.resize),
-      m === undefined ? initWebpDecode() : initWebpDecode(m.webpDecode),
-      m === undefined ? initWebpEncode() : initWebpEncode(m.webpEncode),
-    ]);
-    return { name, decode, encode, apply };
+  Effect.gen(function* () {
+    const source = Option.fromUndefinedOr(modules);
+    const loaders = yield* Effect.all(
+      Record.map(moduleFiles, (_file, codec) => Effect.cached(load(source, codec))),
+      { concurrency: 1 },
+    );
+    if (options?.eager === true) {
+      yield* Effect.all(loaders, { concurrency: "unbounded", discard: true });
+    }
+    // A codec that loaded at build time cannot fail later, and one that never
+    // loads is a broken deployment rather than a property of the image.
+    const ready: Ready = (codec) => Effect.orDie(loaders[codec]);
+    return { name, decode: decode(ready), encode: encode(ready), apply: apply(ready) };
   });
 
 /** The backend, with each codec fetching its own `.wasm` file. */
@@ -244,6 +329,7 @@ export const layer: Layer.Layer<ImageBackend, MediaError.BackendUnavailable> = L
 
 /** The backend, from codec modules compiled by the caller. */
 export const layerWithModules = (
-  modules: Modules,
+  modules: ModuleSource,
+  options?: Options,
 ): Layer.Layer<ImageBackend, MediaError.BackendUnavailable> =>
-  Layer.effect(ImageBackend, make(modules));
+  Layer.effect(ImageBackend, make(modules, options));

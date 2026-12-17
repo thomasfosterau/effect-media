@@ -10,12 +10,13 @@ import * as Record from "effect/Record";
 import { readFile } from "node:fs/promises";
 import * as WasmBackend from "./WasmBackend.ts";
 
+const compileFile = async (specifier: string): Promise<WebAssembly.Module> =>
+  WebAssembly.compile(await readFile(new URL(import.meta.resolve(specifier))));
+
 const compile = (
   specifier: string,
 ): Effect.Effect<WebAssembly.Module, MediaError.BackendUnavailable> =>
-  tryLoad("wasm", async () =>
-    WebAssembly.compile(await readFile(new URL(import.meta.resolve(specifier)))),
-  );
+  tryLoad("wasm", async () => compileFile(specifier));
 
 /** Compiles every codec module from the installed jSquash packages. */
 export const modules: Effect.Effect<WasmBackend.Modules, MediaError.BackendUnavailable> =
@@ -23,7 +24,15 @@ export const modules: Effect.Effect<WasmBackend.Modules, MediaError.BackendUnava
     concurrency: "unbounded",
   });
 
-/** The WebAssembly backend, with its codecs read from `node_modules`. */
-export const layer: Layer.Layer<ImageBackend, MediaError.BackendUnavailable> = Layer.unwrap(
-  Effect.map(modules, WasmBackend.layerWithModules),
-);
+/**
+ * The WebAssembly backend, with each codec read from `node_modules` and
+ * compiled the first time an image needs it.
+ */
+export const layer: Layer.Layer<ImageBackend, MediaError.BackendUnavailable> =
+  WasmBackend.layerWithModules((codec) => compileFile(WasmBackend.moduleFiles[codec]));
+
+/** {@link layer}, compiling and loading every codec while the layer builds. */
+export const layerEager: Layer.Layer<ImageBackend, MediaError.BackendUnavailable> =
+  WasmBackend.layerWithModules((codec) => compileFile(WasmBackend.moduleFiles[codec]), {
+    eager: true,
+  });
