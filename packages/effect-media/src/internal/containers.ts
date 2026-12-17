@@ -840,30 +840,32 @@ export const replace = (
  * Whether a file holds more than one EXIF block or main XMP packet. Only the
  * first is read, so an edit that must reach every copy replaces them all.
  */
+const moreThanOne = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
+
 export const hasDuplicates = (bytes: Uint8Array): boolean =>
   Option.match(containerOf(bytes), {
     onNone: () => false,
     onSome: (container) => {
-      const count = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
       if (container === "jpeg") {
         return Option.exists(
           jpegSegments(bytes),
           ({ segments }) =>
-            count(segments.map((s) => isExifSegment(bytes, s))) ||
-            count(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
+            moreThanOne(segments.map((s) => isExifSegment(bytes, s))) ||
+            moreThanOne(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
         );
       }
       if (container === "png") {
         const { chunks } = pngChunks(bytes);
         return (
-          count(chunks.map((c) => c.type === "eXIf")) ||
-          count(chunks.map((c) => isXmpChunk(bytes, c)))
+          moreThanOne(chunks.map((c) => c.type === "eXIf")) ||
+          moreThanOne(chunks.map((c) => isXmpChunk(bytes, c)))
         );
       }
       if (container === "webp") {
         const chunks = webpChunks(bytes);
         return (
-          count(chunks.map((c) => c.type === "EXIF")) || count(chunks.map((c) => c.type === "XMP "))
+          moreThanOne(chunks.map((c) => c.type === "EXIF")) ||
+          moreThanOne(chunks.map((c) => c.type === "XMP "))
         );
       }
       return false;

@@ -22,6 +22,9 @@ const tags = (plan: Transform.Plan) => plan.operations.map((operation) => operat
 
 const box = (fit: Transform.Fit) => Transform.resize({ width: 200, height: 200, fit });
 
+const failure = (result: ReturnType<typeof Transform.plan>) =>
+  Result.match(result, { onFailure: (error) => error._tag, onSuccess: () => "none" });
+
 describe("Transform.plan", () => {
   describe("resize", () => {
     it("gives every fit its CSS object-fit meaning", () => {
@@ -122,8 +125,6 @@ describe("Transform.plan", () => {
   });
 
   it("checks every intermediate against the pixel budget, not just the output", () => {
-    const failure = (result: ReturnType<typeof Transform.plan>) =>
-      Result.match(result, { onFailure: (error) => error._tag, onSuccess: () => "none" });
     // Each side is in range, but 60000 × 60000 is 3.6 billion pixels.
     assert.strictEqual(
       failure(Transform.plan({ width: 10, height: 10 }, [Transform.resize({ width: 60_000 })])),

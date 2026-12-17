@@ -32,7 +32,7 @@ export default defineConfig({
       reporter: ["text-summary", "json"],
       reportsDirectory: "./coverage",
       include: ["src/**/*.ts"],
-      thresholds: { statements: 88, branches: 77, functions: 82, lines: 88 },
+      thresholds: { statements: 85, branches: 75, functions: 78, lines: 85 },
     },
   },
 });

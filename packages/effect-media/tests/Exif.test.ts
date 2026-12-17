@@ -376,6 +376,36 @@ const corruptible = (): ReadonlyArray<Uint8Array> => [
   riff(vp8l(), ["EXIF", [...sample]], ["XMP ", xmpPacket]),
 ];
 
+const segment = (marker: number, payload: ReadonlyArray<number>) => [
+  0xff,
+  marker,
+  ...be16(2 + payload.length),
+  ...payload,
+];
+const exifSegment = (data: Uint8Array) => segment(0xe1, [...ascii("Exif"), 0, 0, ...data]);
+// SOI, the segments, a scan holding a stuffed 0xFF, EOI, then whatever follows.
+const jpegOf = (
+  segments: ReadonlyArray<ReadonlyArray<number>>,
+  trailer: ReadonlyArray<number> = [],
+) =>
+  Uint8Array.from([
+    0xff,
+    0xd8,
+    ...segments.flat(),
+    0xff,
+    0xda,
+    0,
+    2,
+    0x12,
+    0xff,
+    0x00,
+    0x34,
+    0xff,
+    0xd9,
+    ...trailer,
+  ]);
+const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+
 describe("Exif", () => {
   it("reads typed fields from a TIFF payload", () => {
     const exif = some(Exif.fromTiff(sample));
@@ -718,40 +748,6 @@ describe("Exif", () => {
   });
 
   describe("location outside the first EXIF and XMP", () => {
-    const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
-      Result.match(result, {
-        onFailure: (error) => assert.fail(error.message),
-        onSuccess: (bytes) => bytes,
-      });
-    const segment = (marker: number, payload: ReadonlyArray<number>) => [
-      0xff,
-      marker,
-      ...be16(2 + payload.length),
-      ...payload,
-    ];
-    const exifSegment = (data: Uint8Array) => segment(0xe1, [...ascii("Exif"), 0, 0, ...data]);
-    // SOI, the segments, a scan holding a stuffed 0xFF, EOI, then whatever follows.
-    const jpegOf = (
-      segments: ReadonlyArray<ReadonlyArray<number>>,
-      trailer: ReadonlyArray<number> = [],
-    ) =>
-      Uint8Array.from([
-        0xff,
-        0xd8,
-        ...segments.flat(),
-        0xff,
-        0xda,
-        0,
-        2,
-        0x12,
-        0xff,
-        0x00,
-        0x34,
-        0xff,
-        0xd9,
-        ...trailer,
-      ]);
-    const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
     const noGps = tiff({ ifd0: [field(Exif.Tag.Make, 2, "Fujifilm")] });
 
     const dataset = (record: number, number: number, value: string) => [
