@@ -9,6 +9,9 @@ import * as Raster from "../src/Raster.ts";
 
 const Side = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 }));
 
+const unwrap = <A>(result: Result.Result<A, { readonly message: string }>): A =>
+  Result.match(result, { onFailure: (error) => assert.fail(error.message), onSuccess: (a) => a });
+
 // Every pixel's RGBA bytes encode its position, so any misplaced pixel shows.
 const numbered = (width: number, height: number): Raster.RasterImage =>
   Result.match(
@@ -78,20 +81,37 @@ describe("Raster", () => {
     [Side, Side, Side, Side],
     ([width, height, left, top]) => {
       const image = numbered(width, height);
-      const padded = Raster.pad(image, { top, left, right: 1, bottom: 2 }, Color.white);
+      const padded = unwrap(Raster.pad(image, { top, left, right: 1, bottom: 2 }, Color.white));
       assert.deepStrictEqual(
         Raster.pixel(padded, 0, 0),
         Option.some([255, 255, 255, 255] as const),
       );
-      same(Raster.crop(padded, Geometry.rect(left, top, width, height)), image);
+      same(unwrap(Raster.crop(padded, Geometry.rect(left, top, width, height))), image);
     },
   );
 
   it("resizeNearest repeats pixels when enlarging by a whole factor", () => {
     const image = numbered(2, 2);
-    const big = Raster.resizeNearest(image, 4, 4);
+    const big = unwrap(Raster.resizeNearest(image, 4, 4));
     assert.deepStrictEqual(Raster.pixel(big, 1, 1), Raster.pixel(image, 0, 0));
     assert.deepStrictEqual(Raster.pixel(big, 3, 2), Raster.pixel(image, 1, 1));
-    same(Raster.resizeNearest(big, 2, 2), image);
+    same(unwrap(Raster.resizeNearest(big, 2, 2)), image);
+  });
+
+  it("crop, pad and resizeNearest fail rather than read past the image or throw", () => {
+    const image = numbered(3, 2);
+    // Past the bottom edge: the kernel would clamp and return transparent rows.
+    assert.isTrue(Result.isFailure(Raster.crop(image, Geometry.rect(0, 1, 3, 2))));
+    assert.isTrue(Result.isFailure(Raster.crop(image, Geometry.rect(1, 0, 3, 1))));
+    assert.isTrue(Result.isFailure(Raster.resizeNearest(image, 0.5, 10)));
+    assert.isTrue(Result.isFailure(Raster.resizeNearest(image, 0, 1)));
+    assert.isTrue(
+      Result.isFailure(Raster.pad(image, { top: -1, right: 0, bottom: 0, left: 0 }, Color.white)),
+    );
+    assert.isTrue(
+      Result.isFailure(
+        Raster.pad(image, { top: 0, right: Raster.maxDimension, bottom: 0, left: 0 }, Color.white),
+      ),
+    );
   });
 });

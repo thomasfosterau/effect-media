@@ -12,7 +12,7 @@ import * as Exif from "./Exif.ts";
 import { checkDeclaredSize, ImageBackend, type EncodeOptions } from "./ImageBackend.ts";
 import * as Limits from "./Limits.ts";
 import type * as MediaError from "./MediaError.ts";
-import { RasterImage } from "./Raster.ts";
+import { isRasterImage, type RasterImage } from "./Raster.ts";
 import * as Transform from "./Transform.ts";
 
 /** Any error the image functions can fail with. */
@@ -78,7 +78,7 @@ export const transform: {
     orientation?: Exif.Orientation,
   ): Effect.Effect<RasterImage, ImageError, ImageBackend>;
 } = dual(
-  (args) => args[0] instanceof RasterImage,
+  (args) => isRasterImage(args[0]),
   (self: RasterImage, pipeline: Transform.Pipeline, orientation: Exif.Orientation = 1) =>
     Effect.gen(function* () {
       const limits = yield* Limits.Limits;
