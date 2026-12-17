@@ -41,6 +41,19 @@ describe("Raster", () => {
     assert.isTrue(Option.isNone(Raster.pixel(red, 2, 0)));
   });
 
+  it("treats a buffer at an unaligned offset like a copy of it", () => {
+    const image = numbered(3, 2);
+    const shifted = new Uint8Array(image.data.length + 1);
+    shifted.set(image.data, 1);
+    const view = Result.match(Raster.make(3, 2, shifted.subarray(1)), {
+      onFailure: (error) => assert.fail(error.message),
+      onSuccess: (raster) => raster,
+    });
+    same(Raster.rotate(view, 90), Raster.rotate(image, 90));
+    same(Raster.flip(view, "horizontal"), Raster.flip(image, "horizontal"));
+    same(Raster.resizeNearest(view, 5, 3), Raster.resizeNearest(image, 5, 3));
+  });
+
   it("rotate 90 moves the top-left pixel to the top-right", () => {
     const image = numbered(3, 2);
     const turned = Raster.rotate(image, 90);
