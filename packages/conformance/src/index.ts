@@ -319,6 +319,25 @@ export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): 
           }),
         );
 
+        it.effect("gives each variant the output it would get on its own", () =>
+          Effect.gen(function* () {
+            const bytes = fixture("orientation-6.jpg");
+            const list = [
+              { pipeline: [Transform.autoOrient(), Transform.resize({ width: 8 })] },
+              { pipeline: [Transform.autoOrient(), Transform.flip("horizontal")] },
+              { pipeline: [Transform.autoOrient()] },
+              { pipeline: [Transform.rotate(90)] },
+            ].map(({ pipeline }) => ({ pipeline, options: { format: "png" as const } }));
+            const outputs = yield* Image.variants(bytes, list);
+            yield* each(outputs, ({ variant, image }) =>
+              Effect.gen(function* () {
+                const alone = yield* Image.process(bytes, variant.pipeline, variant.options);
+                assert.deepStrictEqual(image.bytes, alone.bytes);
+              }),
+            );
+          }),
+        );
+
         it.effect("crops to fill square thumbnails", () =>
           Effect.gen(function* () {
             const square = yield* Image.process(

@@ -2,7 +2,9 @@
  * Decoding, transforming and encoding images with whichever `ImageBackend` is
  * provided.
  */
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import { dual } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Encoded from "./Encoded.ts";
@@ -119,10 +121,29 @@ export const variants = <
 > =>
   Effect.gen(function* () {
     const { raster, orientation } = yield* decode(bytes);
-    return yield* Effect.forEach(
+    const backend = yield* ImageBackend;
+    // Planning is pure, so every pipeline is checked before any pixels move.
+    const plans = yield* Effect.forEach(
       list,
       (variant) =>
-        transform(raster, variant.pipeline, orientation).pipe(
+        Effect.fromResult(Transform.plan(raster, variant.pipeline, orientation)).pipe(
+          Effect.map(({ operations }) => ({ variant, operations })),
+        ),
+      { concurrency: 1 },
+    );
+    // Steps every variant starts with (typically the orientation fix) run once.
+    const shared = sharedPrefix(plans.map(({ operations }) => operations));
+    const run = (image: RasterImage, operations: ReadonlyArray<Transform.Operation>) =>
+      Effect.reduce(
+        operations,
+        () => image,
+        (current: RasterImage, operation) => backend.apply(current, operation),
+      );
+    const base = yield* run(raster, shared);
+    return yield* Effect.forEach(
+      plans,
+      ({ variant, operations }) =>
+        run(base, operations.slice(shared.length)).pipe(
           Effect.flatMap(encode(variant.options)),
           Effect.map((image) => ({ variant, image })),
         ),
@@ -130,3 +151,13 @@ export const variants = <
       { concurrency: 1 },
     );
   });
+
+const sharedPrefix = <A>(lists: ReadonlyArray<ReadonlyArray<A>>): ReadonlyArray<A> => {
+  const [first = [], ...rest] = lists;
+  const length = Array.findFirstIndex(
+    first,
+    (item, index) =>
+      !rest.every((other) => index < other.length && Equal.equals(other[index], item)),
+  ).pipe(Option.getOrElse(() => first.length));
+  return first.slice(0, length);
+};
