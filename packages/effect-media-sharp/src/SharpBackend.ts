@@ -16,6 +16,7 @@ import {
   type Encoders,
 } from "@thomasfosterau/effect-media/ImageBackend";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
+import type * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import { Operation } from "@thomasfosterau/effect-media/Transform";
