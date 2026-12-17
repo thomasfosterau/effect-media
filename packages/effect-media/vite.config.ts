@@ -12,6 +12,7 @@ export default defineConfig({
       Geometry: "src/Geometry.ts",
       Image: "src/Image.ts",
       ImageBackend: "src/ImageBackend.ts",
+      Limits: "src/Limits.ts",
       MediaError: "src/MediaError.ts",
       MediaType: "src/MediaType.ts",
       Raster: "src/Raster.ts",

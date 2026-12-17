@@ -9,7 +9,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Color from "./Color.ts";
 import * as Geometry from "./Geometry.ts";
-import { InvalidDimensions } from "./MediaError.ts";
+import * as Limits from "./Limits.ts";
+import { InvalidDimensions, type ResourceLimitExceeded } from "./MediaError.ts";
 import type { Orientation } from "./Exif.ts";
 import { maxDimension } from "./Raster.ts";
 
@@ -135,6 +136,8 @@ interface State {
   readonly width: number;
   readonly height: number;
   readonly operations: ReadonlyArray<Operation>;
+  /** The size after each operation, so that every intermediate can be checked. */
+  readonly sizes: ReadonlyArray<Geometry.Size>;
 }
 
 const push = (
@@ -146,6 +149,7 @@ const push = (
   width,
   height,
   operations: [...state.operations, ...operations],
+  sizes: [...state.sizes, Geometry.size(width, height)],
 });
 
 // The rotation and mirroring that turn stored pixels upright, per EXIF orientation.
@@ -281,18 +285,35 @@ export interface Plan {
 
 /**
  * Resolves a pipeline against an input size and EXIF orientation. Fails with
- * `InvalidDimensions` when the output would be larger than a backend can hold.
+ * `InvalidDimensions` when an image it produces would be wider or taller than
+ * a backend can hold, and with `ResourceLimitExceeded` when one would hold more
+ * pixels than `limits` allow (by default, {@link Limits.defaultMaxPixels}).
  */
 export const plan = (
   input: { readonly width: number; readonly height: number },
   pipeline: Pipeline,
   orientation: Orientation = 1,
-): Result.Result<Plan, InvalidDimensions> => {
-  const initial: State = { width: input.width, height: input.height, operations: [] };
-  const result = Array.reduce(pipeline, initial, planStep(orientation));
-  return result.width > maxDimension || result.height > maxDimension
-    ? Result.fail(
-        new InvalidDimensions({ backend: "core", width: result.width, height: result.height }),
-      )
-    : Result.succeed(result);
+  limits: Limits.Limits = { maxPixels: Limits.defaultMaxPixels },
+): Result.Result<Plan, InvalidDimensions | ResourceLimitExceeded> => {
+  const initial: State = { width: input.width, height: input.height, operations: [], sizes: [] };
+  const { width, height, operations, sizes } = Array.reduce(
+    pipeline,
+    initial,
+    planStep(orientation),
+  );
+  const tooLarge = Array.findFirst(
+    sizes,
+    (size) => size.width > maxDimension || size.height > maxDimension,
+  );
+  if (Option.isSome(tooLarge)) {
+    const { width: w, height: h } = tooLarge.value;
+    return Result.fail(new InvalidDimensions({ backend: "core", width: w, height: h }));
+  }
+  const overBudget = Array.findFirst(sizes, (size) =>
+    Limits.checkPixels(limits, size, { backend: "core" }),
+  );
+  return Option.match(overBudget, {
+    onNone: () => Result.succeed({ operations, width, height }),
+    onSome: Result.fail,
+  });
 };

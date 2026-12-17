@@ -16,6 +16,9 @@ export * as Image from "./Image.ts";
 /** The service an image engine provides. */
 export * as ImageBackend from "./ImageBackend.ts";
 
+/** Pixel limits that guard against decompression bombs. */
+export * as Limits from "./Limits.ts";
+
 /** The typed errors every backend reports. */
 export * as MediaError from "./MediaError.ts";
 

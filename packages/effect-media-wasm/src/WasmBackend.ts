@@ -14,6 +14,7 @@ import decodeWebp, { init as initWebpDecode } from "@jsquash/webp/decode.js";
 import encodeWebp, { init as initWebpEncode } from "@jsquash/webp/encode.js";
 import type { EncodedImage } from "@thomasfosterau/effect-media/Encoded";
 import {
+  checkDeclaredSize,
   ImageBackend,
   quality,
   encodeWith,
@@ -119,8 +120,10 @@ const decode = (image: EncodedImage) =>
     Option.flatMapNullishOr(MediaType.toImageFormat(image.mediaType), (format) => decoders[format]),
     {
       onNone: () => Effect.fail(unsupported(name, image.mediaType, "decode")),
+      // The codecs allocate whatever the header asks for, so check it first.
       onSome: (run) =>
-        tryDecode(name, image, () => run(ownBuffer(image.bytes))).pipe(
+        checkDeclaredSize(name, image).pipe(
+          Effect.andThen(tryDecode(name, image, () => run(ownBuffer(image.bytes)))),
           Effect.flatMap(
             Option.match({
               onNone: () =>

@@ -81,7 +81,7 @@ const setBytes = (change: Change): Option.Option<Uint8Array> =>
 
 // --- JPEG ------------------------------------------------------------------------
 
-interface Segment {
+export interface Segment {
   readonly marker: number;
   readonly start: number;
   readonly end: number;
@@ -100,7 +100,7 @@ const isXmpSegment = (bytes: Uint8Array, segment: Segment): boolean =>
   isApp1With(bytes, segment, XMP_HEADER) || isApp1With(bytes, segment, XMP_EXTENSION_HEADER);
 
 // The marker segments before the start of scan, and where the scan starts.
-const jpegSegments = (
+export const jpegSegments = (
   bytes: Uint8Array,
 ): Option.Option<{ readonly segments: ReadonlyArray<Segment>; readonly scanAt: number }> => {
   const segments: Array<Segment> = [];
@@ -285,12 +285,12 @@ const replacePng = (bytes: Uint8Array, changes: Changes): Result.Result<Uint8Arr
 
 // --- WebP ------------------------------------------------------------------------
 
-interface RiffChunk {
+export interface RiffChunk {
   readonly type: string;
   readonly data: Uint8Array;
 }
 
-const webpChunks = (bytes: Uint8Array): ReadonlyArray<RiffChunk> => {
+export const webpChunks = (bytes: Uint8Array): ReadonlyArray<RiffChunk> => {
   const chunks: Array<RiffChunk> = [];
   scan(12, (at) => {
     if (at + 8 > bytes.length) {
@@ -377,7 +377,7 @@ const replaceWebp = (
 
 // --- ISO base media file format (HEIF, AVIF, JPEG XL) ----------------------------------
 
-interface Box {
+export interface Box {
   readonly type: string;
   /** Where the box's header starts. */
   readonly at: number;
@@ -387,7 +387,7 @@ interface Box {
 }
 
 // The ISO base media file format boxes in `[start, end)` (ISO/IEC 14496-12, 4.2).
-const boxes = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box> => {
+export const boxes = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box> => {
   const found: Array<Box> = [];
   scan(start, (at) => {
     if (at + 8 > end) {
@@ -405,7 +405,12 @@ const boxes = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box
   return found;
 };
 
-const findBox = (bytes: Uint8Array, start: number, end: number, type: string): Option.Option<Box> =>
+export const findBox = (
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  type: string,
+): Option.Option<Box> =>
   Option.fromUndefinedOr(boxes(bytes, start, end).find((box) => box.type === type));
 
 // A child of a full box, whose payload starts with 4 bytes of version and flags.

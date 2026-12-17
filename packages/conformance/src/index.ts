@@ -5,6 +5,7 @@
 import { assert, describe, layer } from "@effect/vitest";
 import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Image from "@thomasfosterau/effect-media/Image";
+import * as Limits from "@thomasfosterau/effect-media/Limits";
 import type { ImageBackend } from "@thomasfosterau/effect-media/ImageBackend";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
@@ -82,6 +83,17 @@ const green = [0, 255, 0, 255];
 const blue = [0, 0, 255, 255];
 const white = [255, 255, 255, 255];
 
+// A copy of a file with a big-endian 16- or 32-bit field overwritten.
+const patched = (bytes: Uint8Array, at: number, values: ReadonlyArray<number>): Uint8Array => {
+  const copy = bytes.slice();
+  copy.set(values, at);
+  return copy;
+};
+
+// Where a JPEG's baseline or progressive start-of-frame marker begins.
+const startOfFrame = (bytes: Uint8Array): number =>
+  bytes.findIndex((byte, i) => byte === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2));
+
 /** Registers the suite for a backend. */
 export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): void => {
   describe(`${name} conformance`, () => {
@@ -129,6 +141,57 @@ export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): 
               assertNear(pixelAt(upright, 56, 24), white, 24, `${what} bottom right`);
             }),
           ),
+        );
+
+        it.effect("reads the size from the header without decoding", () =>
+          each(
+            ["photo.jpg", "orientation-6.jpg", "small.png", "small.webp", "small.avif"],
+            (file) =>
+              Effect.gen(function* () {
+                const encoded = yield* Encoded.fromBytes(fixture(file));
+                const { raster } = yield* Image.decode(fixture(file));
+                assert.deepStrictEqual(
+                  Option.map(Encoded.dimensions(encoded), (size) => `${size.width}x${size.height}`),
+                  Option.some(`${raster.width}x${raster.height}`),
+                  file,
+                );
+              }),
+          ),
+        );
+
+        it.effect("refuses a header that declares too many pixels before decoding it", () =>
+          Effect.gen(function* () {
+            const jpeg = fixture("photo.jpg");
+            const bombs = [
+              // IHDR claims 30000 × 30000.
+              patched(fixture("small.png"), 16, [0, 0, 0x75, 0x30, 0, 0, 0x75, 0x30]),
+              // The start of frame claims 65535 × 65535.
+              patched(jpeg, startOfFrame(jpeg) + 5, [0xff, 0xff, 0xff, 0xff]),
+            ];
+            yield* each(bombs, (bomb) =>
+              Effect.gen(function* () {
+                const error = yield* Effect.flip(Image.decode(bomb));
+                assert.strictEqual(error._tag, "ResourceLimitExceeded");
+              }),
+            );
+          }),
+        );
+
+        it.effect("honours a lower pixel limit", () =>
+          Effect.gen(function* () {
+            const error = yield* Effect.flip(
+              Image.decode(fixture("small.png")).pipe(
+                Effect.provideService(Limits.Limits, { maxPixels: 120 * 80 - 1 }),
+              ),
+            );
+            assert.strictEqual(error._tag, "ResourceLimitExceeded");
+            const tooBig = yield* Effect.flip(
+              Image.transform(pattern, [Transform.resize({ width: 100, height: 100 })]).pipe(
+                Effect.provideService(Limits.Limits, { maxPixels: 9999 }),
+              ),
+            );
+            assert.strictEqual(tooBig._tag, "ResourceLimitExceeded");
+          }),
         );
 
         it.effect("fails with DecodeError on corrupt data", () =>

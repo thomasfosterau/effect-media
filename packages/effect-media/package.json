@@ -62,6 +62,11 @@
       "types": "./dist/ImageBackend.d.ts",
       "default": "./dist/ImageBackend.js"
     },
+    "./Limits": {
+      "effect-media-source": "./src/Limits.ts",
+      "types": "./dist/Limits.d.ts",
+      "default": "./dist/Limits.js"
+    },
     "./MediaError": {
       "effect-media-source": "./src/MediaError.ts",
       "types": "./dist/MediaError.d.ts",

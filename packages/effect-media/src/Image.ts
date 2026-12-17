@@ -7,7 +7,8 @@ import { dual } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Encoded from "./Encoded.ts";
 import * as Exif from "./Exif.ts";
-import { ImageBackend, type EncodeOptions } from "./ImageBackend.ts";
+import { checkDeclaredSize, ImageBackend, type EncodeOptions } from "./ImageBackend.ts";
+import * as Limits from "./Limits.ts";
 import type * as MediaError from "./MediaError.ts";
 import { RasterImage } from "./Raster.ts";
 import * as Transform from "./Transform.ts";
@@ -41,16 +42,27 @@ const orientationOf = (encoded: Encoded.EncodedImage): Exif.Orientation =>
           ),
   });
 
-/** Identifies the format of some bytes and decodes them. */
+/**
+ * Identifies the format of some bytes and decodes them. Fails with
+ * `ResourceLimitExceeded` when the image holds more pixels than the current
+ * {@link Limits.Limits} allow, checked from the header before decoding where
+ * the format allows and on the decoded pixels otherwise.
+ */
 export const decode = (bytes: Uint8Array): Effect.Effect<Decoded, ImageError, ImageBackend> =>
   Effect.gen(function* () {
     const encoded = yield* Encoded.fromBytes(bytes);
     const backend = yield* ImageBackend;
+    yield* checkDeclaredSize(backend.name, encoded);
     const raster = yield* backend.decode(encoded);
+    yield* Limits.ensurePixels(raster, { backend: backend.name, mediaType: encoded.mediaType });
     return { raster, orientation: orientationOf(encoded) };
   });
 
-/** Runs a pipeline on decoded pixels. `orientation` is used by `AutoOrient`. */
+/**
+ * Runs a pipeline on decoded pixels. `orientation` is used by `AutoOrient`.
+ * Fails with `ResourceLimitExceeded` before running anything when an image
+ * the pipeline produces would be over the current {@link Limits.Limits}.
+ */
 export const transform: {
   (
     pipeline: Transform.Pipeline,
@@ -65,7 +77,8 @@ export const transform: {
   (args) => args[0] instanceof RasterImage,
   (self: RasterImage, pipeline: Transform.Pipeline, orientation: Exif.Orientation = 1) =>
     Effect.gen(function* () {
-      const planned = yield* Effect.fromResult(Transform.plan(self, pipeline, orientation));
+      const limits = yield* Limits.Limits;
+      const planned = yield* Effect.fromResult(Transform.plan(self, pipeline, orientation, limits));
       const backend = yield* ImageBackend;
       return yield* Effect.reduce(
         planned.operations,
