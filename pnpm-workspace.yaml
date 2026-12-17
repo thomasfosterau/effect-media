@@ -37,11 +37,6 @@ overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
 
-onlyBuiltDependencies:
-  - "@effect/tsgo"
-  - fallow
-  - sharp
-
 # Hold new versions for 24 hours (minutes); Dependabot's cooldown matches it.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
@@ -50,8 +45,3 @@ minimumReleaseAgeExclude:
 # must not download or switch to its own.
 runtimeOnFail: ignore
 pmOnFail: ignore
-peerDependencyRules:
-  allowAny:
-    - vitest
-  allowedVersions:
-    vitest: "*"
