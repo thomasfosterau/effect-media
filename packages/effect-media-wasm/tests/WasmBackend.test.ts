@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, layer } from "@effect/vitest";
 import * as ImageBackend from "@thomasfosterau/effect-media/ImageBackend";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
@@ -40,12 +40,14 @@ describe("WasmBackend", () => {
     }),
   );
 
-  it.effect("encodes with only the codecs it used", () =>
-    Effect.gen(function* () {
-      const backend = yield* ImageBackend.ImageBackend;
-      const encoded = yield* backend.encode(pixel, { format: "png" });
-      const decoded = yield* backend.decode(encoded);
-      assert.deepStrictEqual([...decoded.data], [...pixel.data]);
-    }).pipe(Effect.provide(WasmNode.layer)),
-  );
+  layer(WasmNode.layer)((withBackend) => {
+    withBackend.effect("encodes with only the codecs it used", () =>
+      Effect.gen(function* () {
+        const backend = yield* ImageBackend.ImageBackend;
+        const encoded = yield* backend.encode(pixel, { format: "png" });
+        const decoded = yield* backend.decode(encoded);
+        assert.deepStrictEqual([...decoded.data], [...pixel.data]);
+      }),
+    );
+  });
 });
