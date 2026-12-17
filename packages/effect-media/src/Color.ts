@@ -3,7 +3,7 @@
  * Conversions follow CSS Color 4: sRGB and Display P3 share the sRGB transfer
  * curve, and Oklab and Oklch are Björn Ottosson's perceptual spaces.
  */
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import { dual } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -234,7 +234,7 @@ const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(%|deg)?$/i;
 const KEYWORDS = { black, white, transparent } satisfies Record<string, Color>;
 
 const parseHex = (digits: string): Color => {
-  const full = digits.length <= 4 ? Array.from(digits, (d) => d + d).join("") : digits;
+  const full = digits.length <= 4 ? globalThis.Array.from(digits, (d) => d + d).join("") : digits;
   const byte = (i: number): number => Number.parseInt(full.slice(i * 2, i * 2 + 2), 16);
   return rgb8(byte(0), byte(1), byte(2), full.length === 8 ? byte(3) / 255 : 1);
 };
@@ -248,7 +248,12 @@ const parseValue = (token: string, percent: number): Option.Option<number> =>
 
 const parseTriple = (tokens: ReadonlyArray<string>, scales: Triple): Option.Option<Triple> => {
   const [a, b, c, ...extra] = tokens;
-  if (a === undefined || b === undefined || c === undefined || Arr.isReadonlyArrayNonEmpty(extra)) {
+  if (
+    a === undefined ||
+    b === undefined ||
+    c === undefined ||
+    Array.isReadonlyArrayNonEmpty(extra)
+  ) {
     return Option.none();
   }
   return Option.all([
@@ -266,7 +271,7 @@ interface Arguments {
 // Splits `a b c / d` or `a, b, c, d` into channel tokens and alpha.
 const parseArguments = (body: string): Option.Option<Arguments> => {
   const [main = "", alphaToken, ...extra] = body.split("/").map((s) => s.trim());
-  if (Arr.isReadonlyArrayNonEmpty(extra)) {
+  if (Array.isReadonlyArrayNonEmpty(extra)) {
     return Option.none();
   }
   const legacy = main.includes(",");

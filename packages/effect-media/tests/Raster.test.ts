@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -15,14 +15,14 @@ const numbered = (width: number, height: number): Raster.RasterImage =>
     Raster.make(
       width,
       height,
-      Uint8Array.from(Arr.makeBy(width * height * 4, (i) => (i * 7 + 3) % 256)),
+      Uint8Array.from(Array.makeBy(width * height * 4, (i) => (i * 7 + 3) % 256)),
     ),
     { onFailure: (error) => assert.fail(error.message), onSuccess: (raster) => raster },
   );
 
 const same = (a: Raster.RasterImage, b: Raster.RasterImage) => {
   assert.strictEqual(`${a.width}x${a.height}`, `${b.width}x${b.height}`);
-  assert.deepStrictEqual(Array.from(a.data), Array.from(b.data));
+  assert.deepStrictEqual(globalThis.Array.from(a.data), globalThis.Array.from(b.data));
 };
 
 describe("Raster", () => {

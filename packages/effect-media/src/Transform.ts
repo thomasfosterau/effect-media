@@ -3,7 +3,7 @@
  * into a few primitive `Operation`s with every size worked out, so each backend
  * only implements the primitives and all backends agree on the geometry.
  */
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -289,7 +289,7 @@ export const plan = (
   orientation: Orientation = 1,
 ): Result.Result<Plan, InvalidDimensions> => {
   const initial: State = { width: input.width, height: input.height, operations: [] };
-  const result = Arr.reduce(pipeline, initial, planStep(orientation));
+  const result = Array.reduce(pipeline, initial, planStep(orientation));
   return result.width > maxDimension || result.height > maxDimension
     ? Result.fail(
         new InvalidDimensions({ backend: "core", width: result.width, height: result.height }),

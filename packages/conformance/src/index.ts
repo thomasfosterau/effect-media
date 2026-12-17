@@ -11,7 +11,7 @@ import * as Raster from "@thomasfosterau/effect-media/Raster";
 import * as Transform from "@thomasfosterau/effect-media/Transform";
 import * as Color from "@thomasfosterau/effect-media/Color";
 import * as Geometry from "@thomasfosterau/effect-media/Geometry";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -27,8 +27,8 @@ export const meanError = (a: Raster.RasterImage, b: Raster.RasterImage): number 
   assert.strictEqual(a.width, b.width, "widths differ");
   assert.strictEqual(a.height, b.height, "heights differ");
   return (
-    Arr.reduce(
-      Arr.makeBy(a.data.length, (i) => i),
+    Array.reduce(
+      Array.makeBy(a.data.length, (i) => i),
       0,
       (sum, i) => sum + Math.abs((a.data[i] ?? 0) - (b.data[i] ?? 0)),
     ) / a.data.length
@@ -48,7 +48,7 @@ const assertNear = (
   what: string,
 ) =>
   assert.isTrue(
-    Arr.every(Arr.zip(actual, expected), ([a, e]) => Math.abs(a - e) <= tolerance),
+    Array.every(Array.zip(actual, expected), ([a, e]) => Math.abs(a - e) <= tolerance),
     `${what}: ${actual.join(",")} is not within ${tolerance} of ${expected.join(",")}`,
   );
 
@@ -57,7 +57,7 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A =>
 
 // A small raster with a different value in every byte, to catch any misplaced pixel.
 const pattern = unwrap(
-  Raster.make(5, 3, Uint8Array.from(Arr.makeBy(5 * 3 * 4, (i) => (i * 37 + 11) % 256))),
+  Raster.make(5, 3, Uint8Array.from(Array.makeBy(5 * 3 * 4, (i) => (i * 37 + 11) % 256))),
 );
 
 const sameBytes = (actual: Raster.RasterImage, expected: Raster.RasterImage, what: string) => {
@@ -66,7 +66,11 @@ const sameBytes = (actual: Raster.RasterImage, expected: Raster.RasterImage, wha
     `${expected.width}x${expected.height}`,
     what,
   );
-  assert.deepStrictEqual(Array.from(actual.data), Array.from(expected.data), what);
+  assert.deepStrictEqual(
+    globalThis.Array.from(actual.data),
+    globalThis.Array.from(expected.data),
+    what,
+  );
 };
 
 // Runs a check per item, one at a time.
@@ -287,8 +291,8 @@ export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): 
             const widths = [160, 480, 1024];
             const outputs = yield* Image.variants(
               fixture("photo.jpg"),
-              Arr.flatMap(widths, (width) =>
-                Arr.map(["webp", "avif"] as const, (format) => ({
+              Array.flatMap(widths, (width) =>
+                Array.map(["webp", "avif"] as const, (format) => ({
                   pipeline: [
                     Transform.autoOrient(),
                     Transform.resize({ width, withoutEnlargement: true }),

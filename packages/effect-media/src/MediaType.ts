@@ -2,7 +2,7 @@
  * Media types (MIME types) for images, audio and video, with file-extension
  * lookup and content sniffing from the first bytes of a file.
  */
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -133,7 +133,7 @@ const sniffIsoBmff = (bytes: Uint8Array): Option.Option<MediaType> => {
     ((bytes[0] ?? 0) << 24) | ((bytes[1] ?? 0) << 16) | ((bytes[2] ?? 0) << 8) | (bytes[3] ?? 0),
   );
   // The major brand, then the compatible brands after the 4-byte minor version.
-  const compatible = Arr.makeBy(Math.max(0, Math.floor((boxSize - 16) / 4)), (i) =>
+  const compatible = Array.makeBy(Math.max(0, Math.floor((boxSize - 16) / 4)), (i) =>
     ascii(bytes, 16 + i * 4, 4),
   );
   const major = ascii(bytes, 8, 4);
@@ -141,7 +141,7 @@ const sniffIsoBmff = (bytes: Uint8Array): Option.Option<MediaType> => {
   const hasBrand = (list: ReadonlyArray<string>) => brands.some((brand) => list.includes(brand));
   if (hasBrand(AVIF_BRANDS)) return Option.some(imageFormatMediaType.avif);
   if (hasBrand(HEIF_BRANDS)) return Option.some(imageFormatMediaType.heif);
-  return Arr.findFirst(MAJOR_BRANDS, ([brand]) => brand === major).pipe(
+  return Array.findFirst(MAJOR_BRANDS, ([brand]) => brand === major).pipe(
     Option.map(([, mediaType]) => mediaType),
     Option.orElseSome(() => known("video/mp4")),
   );
@@ -204,7 +204,7 @@ const SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean, MediaT
  * at least the first 32 bytes; for SVG, up to the first kilobyte helps.
  */
 export const sniff = (bytes: Uint8Array): Option.Option<MediaType> =>
-  Arr.findFirst(SIGNATURES, ([matches]) => matches(bytes)).pipe(
+  Array.findFirst(SIGNATURES, ([matches]) => matches(bytes)).pipe(
     Option.map(([, mediaType]) => mediaType),
     Option.orElse(() => sniffIsoBmff(bytes)),
     Option.orElse(() => sniffText(bytes)),

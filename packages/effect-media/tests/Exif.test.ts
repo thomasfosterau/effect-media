@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertNone } from "@effect/vitest/utils";
 import * as HashMap from "effect/HashMap";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
-import * as P from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Exif from "../src/Exif.ts";
 import { crc32 } from "../src/internal/bytes.ts";
@@ -42,8 +42,8 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
   const u32 = (n: number) =>
     little ? [...u16(n & 0xffff), ...u16(n >>> 16)] : [...u16(n >>> 16), ...u16(n & 0xffff)];
   const valueBytes = ({ type, value }: Field): Array<number> => {
-    if (P.isString(value)) {
-      return [...Array.from(new TextEncoder().encode(value)), 0];
+    if (Predicate.isString(value)) {
+      return [...globalThis.Array.from(new TextEncoder().encode(value)), 0];
     }
     if (type === 3) {
       return value.flatMap(u16);
@@ -51,7 +51,7 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
     return type === 7 ? [...value] : value.flatMap((n) => u32(n >>> 0));
   };
   const count = ({ type, value }: Field) =>
-    P.isString(value)
+    Predicate.isString(value)
       ? new TextEncoder().encode(value).length + 1
       : type === 5 || type === 10
         ? value.length / 2
@@ -77,7 +77,7 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
 
   const out: Array<number> = [...(little ? [0x49, 0x49] : [0x4d, 0x4d]), ...u16(42), ...u32(8)];
   const writeIfd = (at: number, fields: ReadonlyArray<Field>, next: number) => {
-    const sorted = Arr.sort(
+    const sorted = Array.sort(
       fields,
       Order.mapInput(Order.Number, (f: Field) => f.tag),
     );
@@ -97,12 +97,12 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
                 ...acc.entries,
                 ...header,
                 ...bytes,
-                ...Array.from({ length: 4 - bytes.length }, () => 0),
+                ...globalThis.Array.from({ length: 4 - bytes.length }, () => 0),
               ],
               overflow: acc.overflow,
             };
       },
-      { entries: Arr.empty<number>(), overflow: Arr.empty<number>() },
+      { entries: Array.empty<number>(), overflow: Array.empty<number>() },
     );
     out.push(...u16(sorted.length), ...entries, ...u32(next), ...overflow);
   };
@@ -127,7 +127,7 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
   return Uint8Array.from(out);
 };
 
-const ascii = (text: string): Array<number> => Array.from(text, (c) => c.charCodeAt(0));
+const ascii = (text: string): Array<number> => globalThis.Array.from(text, (c) => c.charCodeAt(0));
 const be16 = (n: number) => [n >> 8, n & 0xff];
 const be32 = (n: number) => [...be16(n >>> 16), ...be16(n & 0xffff)];
 const le32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24];
@@ -213,7 +213,7 @@ const png = (exif: Option.Option<ReadonlyArray<number>>): Uint8Array =>
     0x0a,
     ...pngChunk(
       "IHDR",
-      Array.from({ length: 13 }, () => 0),
+      globalThis.Array.from({ length: 13 }, () => 0),
     ),
     ...Option.match(exif, { onNone: () => [], onSome: (data) => pngChunk("eXIf", data) }),
     ...pngChunk("IDAT", [1, 2, 3]),
@@ -251,9 +251,9 @@ const heif = (
   const item = [
     ...be32(0),
     ...payload,
-    ...Array.from({ length: room - payload.length - 4 }, () => 0),
+    ...globalThis.Array.from({ length: room - payload.length - 4 }, () => 0),
   ];
-  const hasXmp = Arr.isReadonlyArrayNonEmpty(xmp);
+  const hasXmp = Array.isReadonlyArrayNonEmpty(xmp);
   const infe = (id: number, type: string, contentType = "") =>
     box("infe", [2, 0, 0, 0], be16(id), [0, 0], ascii(type), [0], [...ascii(contentType), 0]);
   const iinf = box(
@@ -282,7 +282,7 @@ const heif = (
     [0, 0, 0, 0],
     box(
       "hdlr",
-      Array.from({ length: 24 }, () => 0),
+      globalThis.Array.from({ length: 24 }, () => 0),
     ),
     iinf,
     iloc,
@@ -411,7 +411,7 @@ describe("Exif", () => {
     it("WebP, with or without an Exif header", () => {
       const header: readonly [string, ReadonlyArray<number>] = [
         "VP8X",
-        Array.from({ length: 10 }, () => 0),
+        globalThis.Array.from({ length: 10 }, () => 0),
       ];
       assertSample(Exif.read(riff(header, ["EXIF", [...sample]])));
       assertSample(Exif.read(riff(header, ["EXIF", [...ascii("Exif"), 0, 0, ...sample]])));
@@ -434,7 +434,7 @@ describe("Exif", () => {
 
     it("truncation at every length", () => {
       const file = jpeg(sample);
-      Arr.makeBy(file.length, (length) =>
+      Array.makeBy(file.length, (length) =>
         assert.doesNotThrow(() => Exif.read(file.subarray(0, length))),
       );
     });
@@ -444,7 +444,7 @@ describe("Exif", () => {
       // Point the Exif directory back at IFD0.
       const view = new DataView(bytes.buffer);
       const ifd0Count = view.getUint16(8, true);
-      const pointer = Array.from({ length: ifd0Count }, (_, i) => 10 + i * 12).find(
+      const pointer = globalThis.Array.from({ length: ifd0Count }, (_, i) => 10 + i * 12).find(
         (at) => view.getUint16(at, true) === 0x8769,
       );
       view.setUint32((pointer ?? 0) + 8, 8, true);

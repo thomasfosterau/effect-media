@@ -5,7 +5,7 @@
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as P from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 import { EncodedImage } from "./Encoded.ts";
 import {
   DecodeError,
@@ -80,7 +80,7 @@ export const tryDecode = <A>(
       new DecodeError({
         backend,
         mediaType: image.mediaType,
-        reason: P.isError(cause) ? cause.message : "unknown failure",
+        reason: Predicate.isError(cause) ? cause.message : "unknown failure",
         cause,
       }),
   });
@@ -98,7 +98,7 @@ export const tryEncode = (
       new EncodeError({
         backend,
         mediaType,
-        reason: P.isError(cause) ? cause.message : "unknown failure",
+        reason: Predicate.isError(cause) ? cause.message : "unknown failure",
         cause,
       }),
   });
