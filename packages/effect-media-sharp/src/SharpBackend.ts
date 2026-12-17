@@ -110,6 +110,18 @@ const toRgba = (pipeline: Sharp) =>
     resolveWithObject: true,
   });
 
+const rasterOf = (image: Encoded.EncodedImage, decoded: Output) =>
+  Effect.fromOption(toRaster(decoded)).pipe(
+    Effect.mapError(
+      () =>
+        new MediaError.DecodeError({
+          backend: name,
+          mediaType: image.mediaType,
+          reason: `libvips returned ${decoded.info.channels} channels, not RGBA`,
+        }),
+    ),
+  );
+
 const decode = (image: Encoded.EncodedImage) =>
   Effect.gen(function* () {
     const maxPixels = yield* readable(image);
@@ -117,16 +129,7 @@ const decode = (image: Encoded.EncodedImage) =>
     const decoded = yield* tryDecode(name, image, () =>
       toRgba(sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })),
     );
-    return yield* Effect.fromOption(toRaster(decoded)).pipe(
-      Effect.mapError(
-        () =>
-          new MediaError.DecodeError({
-            backend: name,
-            mediaType: image.mediaType,
-            reason: `libvips returned ${decoded.info.channels} channels, not RGBA`,
-          }),
-      ),
-    );
+    return yield* rasterOf(image, decoded);
   });
 
 const bytesOf = async (pipeline: Sharp): Promise<Uint8Array> => {
@@ -236,5 +239,5 @@ export const thumbnail = (
           .resize(size.width, size.height, { fit: "inside", withoutEnlargement: true }),
       ),
     );
-    return yield* encode(toRaster(decoded), options);
+    return yield* encode(yield* rasterOf(image, decoded), options);
   });
