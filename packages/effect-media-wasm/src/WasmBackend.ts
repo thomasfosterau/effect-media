@@ -105,9 +105,16 @@ const load = (
 // The codecs read `.buffer` whole, so hand them memory of their own.
 const ownBuffer = (bytes: Uint8Array): ArrayBuffer => bytes.slice().buffer;
 
+const ownsBuffer = (data: Uint8Array): data is Uint8Array<ArrayBuffer> =>
+  data.buffer instanceof ArrayBuffer &&
+  data.byteOffset === 0 &&
+  data.byteLength === data.buffer.byteLength;
+
 const toImageData = (image: Raster.RasterImage): ImageData => ({
-  // A copy, so the codec gets a plain `ArrayBuffer` of its own.
-  data: new Uint8ClampedArray(image.data),
+  // The PNG encoder reads `.buffer` whole, so a view into a larger buffer is copied out.
+  data: ownsBuffer(image.data)
+    ? new Uint8ClampedArray(image.data.buffer)
+    : new Uint8ClampedArray(image.data),
   width: image.width,
   height: image.height,
   colorSpace: "srgb",
@@ -117,7 +124,8 @@ const fromImageData = (image: ImageData) =>
   Raster.make(
     image.width,
     image.height,
-    new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength).slice(),
+    // Every decoder hands back memory of its own, so the raster takes it over.
+    new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
     name,
   );
 
