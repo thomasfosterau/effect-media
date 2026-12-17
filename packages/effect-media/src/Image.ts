@@ -22,6 +22,7 @@ export type ImageError =
   | MediaError.UnsupportedFormat
   | MediaError.UnsupportedOperation
   | MediaError.InvalidDimensions
+  | MediaError.InvalidTransform
   | MediaError.ResourceLimitExceeded
   | MediaError.TransformError;
 

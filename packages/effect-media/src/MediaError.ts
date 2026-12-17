@@ -85,6 +85,25 @@ export class InvalidDimensions extends Schema.TaggedError<
 }
 
 /**
+ * A pipeline step has an invalid value, such as a zero or fractional width or
+ * a padding wider than any image can be. `index` is the step's position in the
+ * pipeline and `operation` its tag, such as `"Resize"`.
+ */
+export class InvalidTransform extends Schema.TaggedError<
+  InvalidTransform,
+  { readonly brand: unique symbol }
+>()("InvalidTransform", {
+  ...common,
+  operation: Schema.String,
+  index: Schema.Int,
+  detail: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.backend}: step ${this.index} (${this.operation}) is invalid: ${this.detail}`;
+  }
+}
+
+/**
  * The input would exceed a configured limit, such as a pixel count that guards
  * against decompression bombs.
  */
@@ -142,6 +161,7 @@ export type MediaError =
   | UnsupportedFormat
   | UnsupportedOperation
   | InvalidDimensions
+  | InvalidTransform
   | ResourceLimitExceeded
   | TransformError
   | BackendUnavailable;

@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Color from "./Color.ts";
 import * as Geometry from "./Geometry.ts";
 import * as Limits from "./Limits.ts";
-import { InvalidDimensions, type ResourceLimitExceeded } from "./MediaError.ts";
+import { InvalidDimensions, InvalidTransform, type ResourceLimitExceeded } from "./MediaError.ts";
 import type { Orientation } from "./Exif.ts";
 import { maxDimension } from "./Raster.ts";
 
@@ -74,30 +74,41 @@ export interface ResizeOptions {
   readonly withoutEnlargement?: boolean;
 }
 
-/** Scales to a width, a height or a box. Give at least one of `width` and `height`. */
-export const resize = (options: ResizeOptions): Transform =>
-  Transform.cases.Resize.make({
-    width: options.width,
-    height: options.height,
-    fit: options.fit ?? "cover",
-    kernel: options.kernel ?? "lanczos3",
-    background: options.background ?? Color.transparent,
-    withoutEnlargement: options.withoutEnlargement ?? false,
-  });
+// The helpers never throw: `plan` checks every step and reports a bad one as
+// `InvalidTransform`, in the error channel.
+const unchecked = { disableChecks: true } as const;
 
-/** Keeps a rectangle of the image. */
+/**
+ * Scales to a width, a height or a box. Give at least one of `width` and
+ * `height`. Sizes must be whole numbers from 1 to 65535; `plan` reports any
+ * other as `InvalidTransform`.
+ */
+export const resize = (options: ResizeOptions): Transform =>
+  Transform.cases.Resize.make(
+    {
+      width: options.width,
+      height: options.height,
+      fit: options.fit ?? "cover",
+      kernel: options.kernel ?? "lanczos3",
+      background: options.background ?? Color.transparent,
+      withoutEnlargement: options.withoutEnlargement ?? false,
+    },
+    unchecked,
+  );
+
+/** Keeps a rectangle of the image. Offsets from 0 and sizes from 1, whole numbers up to 65535. */
 export const crop = (x: number, y: number, width: number, height: number): Transform =>
-  Transform.cases.Crop.make({ x, y, width, height });
+  Transform.cases.Crop.make({ x, y, width, height }, unchecked);
 
 /** Rotates clockwise by 90, 180 or 270 degrees. */
 export const rotate = (degrees: 90 | 180 | 270): Transform =>
-  Transform.cases.Rotate.make({ degrees });
+  Transform.cases.Rotate.make({ degrees }, unchecked);
 
 /** Mirrors left to right (`horizontal`) or top to bottom (`vertical`). */
 export const flip = (axis: "horizontal" | "vertical"): Transform =>
-  Transform.cases.Flip.make({ axis });
+  Transform.cases.Flip.make({ axis }, unchecked);
 
-/** Adds a border, transparent unless a colour is given. */
+/** Adds a border, transparent unless a colour is given. Whole numbers from 0 to 65535. */
 export const pad = (
   edges: {
     readonly top?: number;
@@ -107,16 +118,19 @@ export const pad = (
   },
   background: Color.Color = Color.transparent,
 ): Transform =>
-  Transform.cases.Pad.make({
-    top: edges.top ?? 0,
-    right: edges.right ?? 0,
-    bottom: edges.bottom ?? 0,
-    left: edges.left ?? 0,
-    background,
-  });
+  Transform.cases.Pad.make(
+    {
+      top: edges.top ?? 0,
+      right: edges.right ?? 0,
+      bottom: edges.bottom ?? 0,
+      left: edges.left ?? 0,
+      background,
+    },
+    unchecked,
+  );
 
 /** Turns the image upright according to its EXIF orientation. */
-export const autoOrient = (): Transform => Transform.cases.AutoOrient.make({});
+export const autoOrient = (): Transform => Transform.cases.AutoOrient.make({}, unchecked);
 
 // --- planning -------------------------------------------------------------------
 
@@ -276,6 +290,25 @@ const planStep =
       },
     });
 
+const valid = Schema.is(Transform);
+// Not a type guard: every step is a `Transform` by type, if not by value.
+const isTransform = (step: Transform): boolean => valid(step);
+
+const describe = (step: Transform): string =>
+  Transform.match(step, {
+    Resize: ({ width, height }) =>
+      width === undefined && height === undefined
+        ? "give a width, a height or both"
+        : `width ${width} and height ${height} must be whole numbers from 1 to ${maxDimension}`,
+    Crop: ({ x, y, width, height }) =>
+      `rectangle ${x}, ${y}, ${width}×${height} needs whole-number offsets from 0 and sizes from 1, up to ${maxDimension}`,
+    Rotate: ({ degrees }) => `${degrees} is not 90, 180 or 270 degrees`,
+    Flip: ({ axis }) => `${axis} is not horizontal or vertical`,
+    Pad: ({ top, right, bottom, left }) =>
+      `edges ${top}, ${right}, ${bottom}, ${left} must be whole numbers from 0 to ${maxDimension}`,
+    AutoOrient: () => "invalid step",
+  });
+
 /** The planned primitives and the size of the image they produce. */
 export interface Plan {
   readonly operations: ReadonlyArray<Operation>;
@@ -285,6 +318,7 @@ export interface Plan {
 
 /**
  * Resolves a pipeline against an input size and EXIF orientation. Fails with
+ * `InvalidTransform` when a step has an invalid value, with
  * `InvalidDimensions` when an image it produces would be wider or taller than
  * a backend can hold, and with `ResourceLimitExceeded` when one would hold more
  * pixels than `limits` allow (by default, {@link Limits.defaultMaxPixels}).
@@ -294,7 +328,22 @@ export const plan = (
   pipeline: Pipeline,
   orientation: Orientation = 1,
   limits: Limits.Limits = { maxPixels: Limits.defaultMaxPixels },
-): Result.Result<Plan, InvalidDimensions | ResourceLimitExceeded> => {
+): Result.Result<Plan, InvalidTransform | InvalidDimensions | ResourceLimitExceeded> => {
+  const invalid = Array.findFirst(pipeline, (step, index) =>
+    isTransform(step)
+      ? Option.none()
+      : Option.some(
+          new InvalidTransform({
+            backend: "core",
+            operation: step._tag,
+            index,
+            detail: describe(step),
+          }),
+        ),
+  );
+  if (Option.isSome(invalid)) {
+    return Result.fail(invalid.value);
+  }
   const initial: State = { width: input.width, height: input.height, operations: [], sizes: [] };
   const { width, height, operations, sizes } = Array.reduce(
     pipeline,

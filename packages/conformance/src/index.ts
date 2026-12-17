@@ -198,6 +198,17 @@ export const suite = (
           }),
         );
 
+        it.effect("fails with InvalidTransform for a size that is not a whole number", () =>
+          Effect.gen(function* () {
+            const error = yield* Effect.flip(
+              Image.process(fixture("small.png"), [Transform.resize({ width: 0 })], {
+                format: "png",
+              }),
+            );
+            assert.strictEqual(error._tag, "InvalidTransform");
+          }),
+        );
+
         it.effect("fails with DecodeError on corrupt data", () =>
           Effect.gen(function* () {
             const corrupt = fixture("photo.jpg").slice(0, 600);
