@@ -19,6 +19,10 @@ const targets: ReadonlyArray<Target> = [
   },
 ];
 
+// A namespace bound as the default applies to unprefixed names, which the
+// prefix-based patterns cannot see.
+const DEFAULT_NAMESPACE = /xmlns\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
 const NAMESPACE = /xmlns:([A-Za-z_][\w.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 // Left behind only if the packet hides coordinates where the patterns cannot see them.
 const COORDINATES = /GPS(?:Latitude|Longitude)/;
@@ -36,12 +40,17 @@ const removeProperties = (xml: string, prefix: string, names: string): string =>
 /**
  * The packet without its location properties: GPS coordinates, city, state
  * and country, and IPTC locations. `None` when the packet must be dropped
- * instead, because it is not readable XMP or coordinates survive the edit.
+ * instead, because it is not readable XMP, binds a location namespace as the
+ * default, or coordinates survive the edit.
  * The same array when there was nothing to remove.
  */
 export const withoutLocation = (packet: Uint8Array): Option.Option<Uint8Array> => {
   const xml = decodeText(packet);
   if (!xml.includes("<x:xmpmeta") && !xml.includes("rdf:RDF")) {
+    return Option.none();
+  }
+  const defaults = Array.from(xml.matchAll(DEFAULT_NAMESPACE), ([, d, s]) => d ?? s ?? "");
+  if (defaults.some((namespace) => targets.some((target) => target.namespace === namespace))) {
     return Option.none();
   }
   const bindings = Array.from(xml.matchAll(NAMESPACE), ([, prefix = "", d, s]) => ({
