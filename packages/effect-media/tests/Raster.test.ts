@@ -54,7 +54,7 @@ describe("Raster", () => {
     });
     same(Raster.rotate(view, 90), Raster.rotate(image, 90));
     same(Raster.flip(view, "horizontal"), Raster.flip(image, "horizontal"));
-    same(Raster.resizeNearest(view, 5, 3), Raster.resizeNearest(image, 5, 3));
+    same(unwrap(Raster.resizeNearest(view, 5, 3)), unwrap(Raster.resizeNearest(image, 5, 3)));
   });
 
   it("rotate 90 moves the top-left pixel to the top-right", () => {
