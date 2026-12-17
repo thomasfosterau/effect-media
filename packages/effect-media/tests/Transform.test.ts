@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Color from "../src/Color.ts";
 import * as Geometry from "../src/Geometry.ts";
+import * as MediaError from "../src/MediaError.ts";
 import type { Orientation } from "../src/Exif.ts";
 import * as Transform from "../src/Transform.ts";
 
@@ -140,5 +142,23 @@ describe("Transform.plan", () => {
       failure(Transform.plan({ width: 10, height: 10 }, padThenCrop, 1, { maxPixels: 10 ** 9 })),
       "none",
     );
+  });
+
+  it("never throws for bad values, and reports them as InvalidTransform", () => {
+    const bad = [
+      Transform.resize({ width: 0 }),
+      Transform.resize({ width: 480.5 }),
+      Transform.crop(-1, 0, 10, 10),
+      Transform.pad({ top: 70_000 }),
+    ];
+    bad.forEach((step) => {
+      const error = Result.getFailure(
+        Transform.plan({ width: 10, height: 10 }, [Transform.flip("vertical"), step]),
+      );
+      assert.deepStrictEqual(
+        error.pipe(Option.map((e) => (e instanceof MediaError.InvalidTransform ? e.index : -1))),
+        Option.some(1),
+      );
+    });
   });
 });
