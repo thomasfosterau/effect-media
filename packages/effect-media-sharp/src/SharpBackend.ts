@@ -4,7 +4,8 @@
  * pipeline and the core plan depends on their order.
  */
 import * as Color from "@thomasfosterau/effect-media/Color";
-import type { EncodedImage } from "@thomasfosterau/effect-media/Encoded";
+import * as Encoded from "@thomasfosterau/effect-media/Encoded";
+import type * as Image from "@thomasfosterau/effect-media/Image";
 import {
   ImageBackend,
   quality,
@@ -83,7 +84,7 @@ const background = (color: Color.Color): SharpColor => {
   return { r, g, b, alpha: a / 255 };
 };
 
-const decode = (image: EncodedImage) =>
+const readable = (image: Encoded.EncodedImage) =>
   Effect.gen(function* () {
     const format = MediaType.toImageFormat(image.mediaType).pipe(
       Option.filter((f) => Array.contains(decodable, f)),
@@ -91,7 +92,8 @@ const decode = (image: EncodedImage) =>
     if (Option.isNone(format)) {
       return yield* unsupported(name, image.mediaType, "decode");
     }
-    const { maxPixels } = yield* Limits.Limits;
+    // Shrink-on-load reduces what is decoded, not what the header claims, so
+    // every path checks the declared size first.
     const metadata = yield* tryDecode(name, image, () =>
       sharp(image.bytes, { limitInputPixels: false }).metadata(),
     );
@@ -99,13 +101,21 @@ const decode = (image: EncodedImage) =>
       { width: metadata.width ?? 0, height: metadata.height ?? 0 },
       { backend: name, mediaType: image.mediaType },
     );
+    const { maxPixels } = yield* Limits.Limits;
+    return maxPixels;
+  });
+
+const toRgba = (pipeline: Sharp) =>
+  pipeline.toColourspace("srgb").ensureAlpha().raw({ depth: "uchar" }).toBuffer({
+    resolveWithObject: true,
+  });
+
+const decode = (image: Encoded.EncodedImage) =>
+  Effect.gen(function* () {
+    const maxPixels = yield* readable(image);
     // No `.rotate()`: pixels come back as stored, and `Transform.autoOrient` turns them.
     const decoded = yield* tryDecode(name, image, () =>
-      sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })
-        .toColourspace("srgb")
-        .ensureAlpha()
-        .raw({ depth: "uchar" })
-        .toBuffer({ resolveWithObject: true }),
+      toRgba(sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })),
     );
     return yield* Effect.fromOption(toRaster(decoded)).pipe(
       Effect.mapError(
@@ -185,3 +195,46 @@ export const layer: Layer.Layer<ImageBackend> = Layer.succeed(ImageBackend, {
   encode,
   apply,
 });
+
+/** The box `thumbnail` fits an image inside. Without `height`, only the width is bounded. */
+export interface ThumbnailSize {
+  readonly width: number;
+  readonly height?: number;
+}
+
+const isEdge = (edge: number): boolean => Number.isInteger(edge) && edge > 0;
+
+/**
+ * Decodes, turns upright and shrinks an image in one sharp pipeline, then
+ * encodes it. libvips can then shrink while it decodes (a JPEG through DCT
+ * scaling, for one), which is much faster for small outputs from large photos.
+ * The image keeps its aspect ratio, fits inside the box and is never enlarged.
+ *
+ * Opt-in: the pixels differ slightly from `Image.process` with `autoOrient` and
+ * `resize`, and from what other backends produce. The declared size is still
+ * checked before anything is decoded.
+ */
+export const thumbnail = (
+  bytes: Uint8Array,
+  size: ThumbnailSize,
+  options: EncodeOptions,
+): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
+  Effect.gen(function* () {
+    if (!isEdge(size.width) || (size.height !== undefined && !isEdge(size.height))) {
+      return yield* new MediaError.InvalidDimensions({
+        backend: name,
+        width: size.width,
+        height: size.height ?? size.width,
+      });
+    }
+    const image = yield* Encoded.fromBytes(bytes);
+    const maxPixels = yield* readable(image);
+    const decoded = yield* tryDecode(name, image, () =>
+      toRgba(
+        sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })
+          .rotate()
+          .resize(size.width, size.height, { fit: "inside", withoutEnlargement: true }),
+      ),
+    );
+    return yield* encode(toRaster(decoded), options);
+  });
