@@ -98,7 +98,7 @@ const datasets = (data: Uint8Array): Option.Option<ReadonlyArray<Dataset>> => {
 };
 
 const isLocation = (dataset: Dataset): boolean =>
-  dataset.record === 2 && LOCATION_DATASETS.includes(dataset.number);
+  dataset.record === 2 && Array.contains(LOCATION_DATASETS, dataset.number);
 
 const rebuild = (resource: Resource, data: Uint8Array): Uint8Array => {
   // Everything up to the size field is unchanged: signature, id and name.

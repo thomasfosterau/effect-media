@@ -394,20 +394,21 @@ const VP8X_XMP = 0x04;
 const VP8X_EXIF = 0x08;
 const VP8X_ALPHA = 0x10;
 
+const vp8xChunk = (width: number, height: number, flags: number): RiffChunk => ({
+  type: "VP8X",
+  data: Uint8Array.from([flags, 0, 0, 0, ...toLe24(width - 1), ...toLe24(height - 1)]),
+});
+
 // The VP8X header a simple (lossy or lossless) WebP needs before it can carry metadata.
 const vp8x = (image: RiffChunk): Option.Option<RiffChunk> => {
   const { type, data } = image;
-  const header = (width: number, height: number, flags: number): RiffChunk => ({
-    type: "VP8X",
-    data: Uint8Array.from([flags, 0, 0, 0, ...toLe24(width - 1), ...toLe24(height - 1)]),
-  });
   if (type === "VP8 " && startsWith(data, [0x9d, 0x01, 0x2a], 3)) {
-    return Option.some(header(le16(data, 6) & 0x3fff, le16(data, 8) & 0x3fff, 0));
+    return Option.some(vp8xChunk(le16(data, 6) & 0x3fff, le16(data, 8) & 0x3fff, 0));
   }
   if (type === "VP8L" && data[0] === 0x2f) {
     const bits = le32(data, 1);
     const alpha = (bits >>> 28) & 1 ? VP8X_ALPHA : 0;
-    return Option.some(header((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1, alpha));
+    return Option.some(vp8xChunk((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1, alpha));
   }
   return Option.none();
 };
@@ -839,30 +840,32 @@ export const replace = (
  * Whether a file holds more than one EXIF block or main XMP packet. Only the
  * first is read, so an edit that must reach every copy replaces them all.
  */
+const moreThanOne = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
+
 export const hasDuplicates = (bytes: Uint8Array): boolean =>
   Option.match(containerOf(bytes), {
     onNone: () => false,
     onSome: (container) => {
-      const count = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
       if (container === "jpeg") {
         return Option.exists(
           jpegSegments(bytes),
           ({ segments }) =>
-            count(segments.map((s) => isExifSegment(bytes, s))) ||
-            count(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
+            moreThanOne(segments.map((s) => isExifSegment(bytes, s))) ||
+            moreThanOne(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
         );
       }
       if (container === "png") {
         const { chunks } = pngChunks(bytes);
         return (
-          count(chunks.map((c) => c.type === "eXIf")) ||
-          count(chunks.map((c) => isXmpChunk(bytes, c)))
+          moreThanOne(chunks.map((c) => c.type === "eXIf")) ||
+          moreThanOne(chunks.map((c) => isXmpChunk(bytes, c)))
         );
       }
       if (container === "webp") {
         const chunks = webpChunks(bytes);
         return (
-          count(chunks.map((c) => c.type === "EXIF")) || count(chunks.map((c) => c.type === "XMP "))
+          moreThanOne(chunks.map((c) => c.type === "EXIF")) ||
+          moreThanOne(chunks.map((c) => c.type === "XMP "))
         );
       }
       return false;

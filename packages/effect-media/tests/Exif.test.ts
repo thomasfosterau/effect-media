@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Exif from "../src/Exif.ts";
 import { crc32 } from "../src/internal/bytes.ts";
 import * as Containers from "../src/internal/containers.ts";
@@ -37,6 +38,14 @@ const field = (tag: number, type: number, value: string | ReadonlyArray<number>)
   value,
 });
 
+// A field's TIFF count: bytes for text (with its NUL), pairs for rationals, else values.
+const count = ({ type, value }: Field) =>
+  Predicate.isString(value)
+    ? new TextEncoder().encode(value).length + 1
+    : type === 5 || type === 10
+      ? value.length / 2
+      : value.length;
+
 const tiff = (layout: Layout, little = true): Uint8Array => {
   const u16 = (n: number) => (little ? [n & 0xff, n >> 8] : [n >> 8, n & 0xff]);
   const u32 = (n: number) =>
@@ -50,12 +59,6 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
     }
     return type === 7 ? [...value] : value.flatMap((n) => u32(n >>> 0));
   };
-  const count = ({ type, value }: Field) =>
-    Predicate.isString(value)
-      ? new TextEncoder().encode(value).length + 1
-      : type === 5 || type === 10
-        ? value.length / 2
-        : value.length;
 
   // Sizes first, so that pointers can be filled in when writing.
   const blockSize = (fields: ReadonlyArray<Field>) =>
@@ -223,12 +226,9 @@ const png = (exif: Option.Option<ReadonlyArray<number>>): Uint8Array =>
 const riff = (...chunks: ReadonlyArray<readonly [string, ReadonlyArray<number>]>): Uint8Array => {
   const body = [
     ...ascii("WEBP"),
-    ...chunks.flatMap(([type, data]) => [
-      ...ascii(type),
-      ...le32(data.length),
-      ...data,
-      ...(data.length % 2 === 0 ? [] : [0]),
-    ]),
+    ...chunks.flatMap(([type, data]) =>
+      ascii(type).concat(le32(data.length), data, data.length % 2 === 0 ? [] : [0]),
+    ),
   ];
   return Uint8Array.from([...ascii("RIFF"), ...le32(body.length), ...body]);
 };
@@ -350,6 +350,62 @@ const assertSample = (exif: Option.Option<Exif.Exif>) => {
   assert.deepStrictEqual(Exif.make(value), Option.some("Fujifilm"));
 };
 
+const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
+  Result.match(result, {
+    onFailure: (error) => assert.fail(error.message),
+    onSuccess: (bytes) => bytes,
+  });
+
+// The VP8X header's flags byte in a WebP file.
+const flags = (bytes: Uint8Array) => bytes[20] ?? 0;
+
+// Up to eight byte overwrites, each at an offset taken modulo the file's length.
+const Edits = Schema.Array(
+  Schema.Tuple([
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })),
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
+  ]),
+).check(Schema.isMaxLength(8));
+
+// One file per container and metadata kind the parsers read.
+const corruptible = (): ReadonlyArray<Uint8Array> => [
+  jpeg(sample),
+  png(Option.some([...sample])),
+  jpegWithXmp(sample, xmpPacket),
+  pngWithXmp(itxt(xmpPacket)),
+  riff(vp8l(), ["EXIF", [...sample]], ["XMP ", xmpPacket]),
+];
+
+const segment = (marker: number, payload: ReadonlyArray<number>) => [
+  0xff,
+  marker,
+  ...be16(2 + payload.length),
+  ...payload,
+];
+const exifSegment = (data: Uint8Array) => segment(0xe1, [...ascii("Exif"), 0, 0, ...data]);
+// SOI, the segments, a scan holding a stuffed 0xFF, EOI, then whatever follows.
+const jpegOf = (
+  segments: ReadonlyArray<ReadonlyArray<number>>,
+  trailer: ReadonlyArray<number> = [],
+) =>
+  Uint8Array.from([
+    0xff,
+    0xd8,
+    ...segments.flat(),
+    0xff,
+    0xda,
+    0,
+    2,
+    0x12,
+    0xff,
+    0x00,
+    0x34,
+    0xff,
+    0xd9,
+    ...trailer,
+  ]);
+const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+
 describe("Exif", () => {
   it("reads typed fields from a TIFF payload", () => {
     const exif = some(Exif.fromTiff(sample));
@@ -439,6 +495,24 @@ describe("Exif", () => {
       );
     });
 
+    // Corrupted, not just short: a count of 0xFFFF, an offset past the end, a loop.
+    it.prop(
+      "any corruption of a file, when reading or stripping",
+      [Edits],
+      ([edits]) => {
+        Array.forEach(corruptible(), (file) => {
+          const bytes = file.slice();
+          Array.forEach(edits, ([at, value]) => {
+            bytes[at % bytes.length] = value;
+          });
+          assert.doesNotThrow(() => Exif.read(bytes));
+          assert.doesNotThrow(() => Exif.strip(bytes));
+          assert.doesNotThrow(() => Exif.stripLocation(bytes));
+        });
+      },
+      { arbitrary: { runs: 200 } },
+    );
+
     it("directories that point at each other", () => {
       const bytes = tiff({ ifd0: [field(Exif.Tag.Orientation, 3, [8])], exif: [] });
       // Point the Exif directory back at IFD0.
@@ -485,11 +559,6 @@ describe("Exif", () => {
       assert.deepStrictEqual(Exif.orientation(value), Option.some(1));
       assert.deepStrictEqual(Exif.make(value), Option.some("Fujifilm"));
     };
-    const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
-      Result.match(result, {
-        onFailure: (error) => assert.fail(error.message),
-        onSuccess: (bytes) => bytes,
-      });
 
     it("round-trips through toTiff in either byte order", () => {
       const big = some(Exif.fromTiff(tiff({ ifd0: [field(Exif.Tag.Make, 2, "Fujifilm")] }, false)));
@@ -613,11 +682,6 @@ describe("Exif", () => {
   });
 
   describe("XMP", () => {
-    const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
-      Result.match(result, {
-        onFailure: (error) => assert.fail(error.message),
-        onSuccess: (bytes) => bytes,
-      });
     const files: ReadonlyArray<readonly [string, Uint8Array]> = [
       ["JPEG", jpegWithXmp(sample, xmpPacket)],
       ["PNG", pngWithXmp(itxt(xmpPacket))],
@@ -645,7 +709,6 @@ describe("Exif", () => {
 
     it("WebP: flags XMP in the VP8X header, and clears the flag when stripped", () => {
       const file = riff(vp8l(), ["XMP ", xmpPacket]);
-      const flags = (bytes: Uint8Array) => bytes[20] ?? 0;
       const out = written(Exif.stripLocation(file));
       assert.strictEqual(flags(out) & 0x0c, 0x04);
       assert.strictEqual(flags(written(Exif.strip(out))) & 0x0c, 0);
@@ -685,40 +748,6 @@ describe("Exif", () => {
   });
 
   describe("location outside the first EXIF and XMP", () => {
-    const written = (result: Result.Result<Uint8Array, Exif.WriteError>): Uint8Array =>
-      Result.match(result, {
-        onFailure: (error) => assert.fail(error.message),
-        onSuccess: (bytes) => bytes,
-      });
-    const segment = (marker: number, payload: ReadonlyArray<number>) => [
-      0xff,
-      marker,
-      ...be16(2 + payload.length),
-      ...payload,
-    ];
-    const exifSegment = (data: Uint8Array) => segment(0xe1, [...ascii("Exif"), 0, 0, ...data]);
-    // SOI, the segments, a scan holding a stuffed 0xFF, EOI, then whatever follows.
-    const jpegOf = (
-      segments: ReadonlyArray<ReadonlyArray<number>>,
-      trailer: ReadonlyArray<number> = [],
-    ) =>
-      Uint8Array.from([
-        0xff,
-        0xd8,
-        ...segments.flat(),
-        0xff,
-        0xda,
-        0,
-        2,
-        0x12,
-        0xff,
-        0x00,
-        0x34,
-        0xff,
-        0xd9,
-        ...trailer,
-      ]);
-    const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
     const noGps = tiff({ ifd0: [field(Exif.Tag.Make, 2, "Fujifilm")] });
 
     const dataset = (record: number, number: number, value: string) => [

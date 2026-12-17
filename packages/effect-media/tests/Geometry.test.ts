@@ -77,7 +77,7 @@ describe("Geometry", () => {
         );
         const inverse = Option.match(Geometry.invert(m), {
           onNone: () => assert.fail("expected an invertible matrix"),
-          onSome: (inverse) => inverse,
+          onSome: (found) => found,
         });
         const p = Geometry.point(px, -px);
         assertPointClose(Geometry.transformPoint(Geometry.transformPoint(p, m), inverse), p, 1e-6);

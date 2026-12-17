@@ -19,6 +19,12 @@ const assertClose = (
   });
 };
 
+const ok = (input: string): Color.Color =>
+  Result.match(Color.parse(input), {
+    onSuccess: (color) => color,
+    onFailure: (error) => assert.fail(error.message),
+  });
+
 describe("Color", () => {
   describe("convert", () => {
     it("matches the CSS Color 4 reference values for sRGB red", () => {
@@ -58,12 +64,6 @@ describe("Color", () => {
   });
 
   describe("parse", () => {
-    const ok = (input: string): Color.Color =>
-      Result.match(Color.parse(input), {
-        onSuccess: (color) => color,
-        onFailure: (error) => assert.fail(error.message),
-      });
-
     it("parses hex in all four lengths", () => {
       assert.deepStrictEqual(Color.toRgba8(ok("#f80")), [255, 136, 0, 255]);
       assert.deepStrictEqual(Color.toRgba8(ok("#f808")), [255, 136, 0, 136]);

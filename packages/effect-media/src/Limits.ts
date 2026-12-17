@@ -59,9 +59,9 @@ export const ensurePixels = (
   size: { readonly width: number; readonly height: number },
   context: { readonly backend: string; readonly mediaType?: string },
 ): Effect.Effect<void, ResourceLimitExceeded> =>
-  Effect.gen(function* () {
-    const exceeded = checkPixels(yield* Limits, size, context);
-    if (Option.isSome(exceeded)) {
-      return yield* exceeded.value;
-    }
-  });
+  Effect.flatMap(Limits, (limits) =>
+    Option.match(checkPixels(limits, size, context), {
+      onNone: () => Effect.void,
+      onSome: Effect.fail,
+    }),
+  );
