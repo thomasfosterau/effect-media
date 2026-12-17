@@ -1,6 +1,6 @@
 // The TIFF structure EXIF is stored in (TIFF 6.0 and CIPA DC-008): reading its
 // directories into tag maps, and writing tag maps back out.
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
@@ -161,7 +161,7 @@ const decodeAscii = (bytes: Uint8Array): string => {
 
 const readValue = (reader: Reader, entry: number): Option.Option<Value> => {
   const count = u32(reader, entry + 4);
-  return Arr.get(fields, u16(reader, entry + 2) - 1).pipe(
+  return Array.get(fields, u16(reader, entry + 2) - 1).pipe(
     Option.filter(() => count > 0),
     Option.flatMap((field) => {
       const length = field.size * count;
@@ -169,7 +169,7 @@ const readValue = (reader: Reader, entry: number): Option.Option<Value> => {
       if (!fits(reader, at, length)) {
         return Option.none();
       }
-      const offsets = Array.from({ length: count }, (_, i) => at + i * field.size);
+      const offsets = globalThis.Array.from({ length: count }, (_, i) => at + i * field.size);
       const range = reader.bytes.subarray(at, at + length);
       return Option.some(
         Match.value(field).pipe(
@@ -206,11 +206,11 @@ const readIfd = (reader: Reader, offset: number): Option.Option<Ifd> => {
     return Option.none();
   }
   const count = u16(reader, offset);
-  const entries = Array.from({ length: count }, (_, i) => offset + 2 + i * 12).filter((entry) =>
-    fits(reader, entry, 12),
+  const entries = globalThis.Array.from({ length: count }, (_, i) => offset + 2 + i * 12).filter(
+    (entry) => fits(reader, entry, 12),
   );
   const tags = HashMap.fromIterable(
-    Arr.getSomes(
+    Array.getSomes(
       entries.map((entry) =>
         Option.map(readValue(reader, entry), (value) => [u16(reader, entry), value] as const),
       ),
@@ -223,7 +223,7 @@ const readIfd = (reader: Reader, offset: number): Option.Option<Ifd> => {
 const firstNumber = (tags: Tags, tag: number): Option.Option<number> =>
   HashMap.get(tags, tag).pipe(
     Option.filter(Value.$is("Numbers")),
-    Option.flatMap(({ values }) => Arr.head(values)),
+    Option.flatMap(({ values }) => Array.head(values)),
   );
 
 /** Reads a TIFF structure, with or without an `Exif\0\0` header. */
@@ -270,7 +270,7 @@ export const parse = (input: Uint8Array): Option.Option<Contents> => {
       ["ifd1", ifd1],
     ];
     const directories = HashMap.fromIterable(
-      Arr.getSomes(
+      Array.getSomes(
         found.map(([name, ifd]) =>
           Option.map(
             ifd,
@@ -397,7 +397,7 @@ export const serialize = (contents: Contents): Uint8Array => {
       ),
       Match.orElse(() => []),
     );
-    return Arr.sort([...own, ...links], byTag);
+    return Array.sort([...own, ...links], byTag);
   };
 
   // Pointer values never change a directory's size, so lay out with zeros first.

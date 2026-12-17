@@ -5,7 +5,7 @@
 import type { ImageBackend } from "@thomasfosterau/effect-media/ImageBackend";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as R from "effect/Record";
+import * as Record from "effect/Record";
 import { readFile } from "node:fs/promises";
 import * as WasmBackend from "./WasmBackend.ts";
 
@@ -17,7 +17,7 @@ const compile = (specifier: string): Effect.Effect<WebAssembly.Module> =>
 
 /** Compiles every codec module from the installed jSquash packages. */
 export const modules: Effect.Effect<WasmBackend.Modules> = Effect.all(
-  R.map(WasmBackend.moduleFiles, compile),
+  Record.map(WasmBackend.moduleFiles, compile),
   {
     concurrency: "unbounded",
   },

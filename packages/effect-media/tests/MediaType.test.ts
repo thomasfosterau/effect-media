@@ -1,11 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Option from "effect/Option";
-import * as P from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 import * as MediaType from "../src/MediaType.ts";
 
 const bytes = (...parts: ReadonlyArray<string | ReadonlyArray<number>>): Uint8Array =>
   Uint8Array.from(
-    parts.flatMap((part) => (P.isString(part) ? Array.from(part, (c) => c.charCodeAt(0)) : part)),
+    parts.flatMap((part) =>
+      Predicate.isString(part) ? Array.from(part, (c) => c.charCodeAt(0)) : part,
+    ),
   );
 
 const sniffed = (input: Uint8Array): Option.Option<string> => MediaType.sniff(input);

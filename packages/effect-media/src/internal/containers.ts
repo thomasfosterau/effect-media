@@ -1,6 +1,6 @@
 // Where each image format keeps its EXIF and XMP metadata, and how to replace
 // or remove them without decoding the image.
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -264,9 +264,9 @@ const replacePng = (bytes: Uint8Array, changes: Changes): Result.Result<Uint8Arr
   );
   const firstData = kept.findIndex((chunk) => chunk.type === "IDAT" || chunk.type === "IEND");
   const added = [
-    ...Arr.fromOption(Option.map(setBytes(changes.exif), (tiff) => pngChunk("eXIf", tiff))),
+    ...Array.fromOption(Option.map(setBytes(changes.exif), (tiff) => pngChunk("eXIf", tiff))),
     // Uncompressed, with no language or translated keyword.
-    ...Arr.fromOption(
+    ...Array.fromOption(
       Option.map(setBytes(changes.xmp), (xmp) =>
         pngChunk("iTXt", concat([XMP_KEYWORD, [0, 0, 0, 0], xmp])),
       ),
@@ -351,7 +351,7 @@ const replaceWebp = (
     });
   const exif = keptOf("EXIF", changes.exif);
   const xmp = keptOf("XMP ", changes.xmp);
-  const hasMetadata = Arr.isReadonlyArrayNonEmpty([...exif, ...xmp]);
+  const hasMetadata = Array.isReadonlyArrayNonEmpty([...exif, ...xmp]);
   const extended = Option.fromUndefinedOr(all.find((chunk) => chunk.type === "VP8X"));
   const header = hasMetadata
     ? Option.orElse(extended, () => Option.flatMap(Option.fromUndefinedOr(all[0]), vp8x))
@@ -364,8 +364,8 @@ const replaceWebp = (
     const others = (flags[0] ?? 0) & ~(VP8X_EXIF | VP8X_XMP);
     flags[0] =
       others |
-      (Arr.isReadonlyArrayNonEmpty(exif) ? VP8X_EXIF : 0) |
-      (Arr.isReadonlyArrayNonEmpty(xmp) ? VP8X_XMP : 0);
+      (Array.isReadonlyArrayNonEmpty(exif) ? VP8X_EXIF : 0) |
+      (Array.isReadonlyArrayNonEmpty(xmp) ? VP8X_XMP : 0);
     return { type: "VP8X", data: flags };
   });
   const image = all.filter((chunk) => !["VP8X", "EXIF", "XMP "].includes(chunk.type));
@@ -502,7 +502,7 @@ const itemExtents = (
           ? Option.map(idat, (box) => box.start)
           : Option.none();
     return Option.map(origin, (start) =>
-      Array.from({ length: extentCount }, (_, e) => {
+      globalThis.Array.from({ length: extentCount }, (_, e) => {
         const extentAt = extentsAt + e * extentSize + indexSize;
         const from =
           start + sized(bytes, baseAt, baseOffsetSize) + sized(bytes, extentAt, offsetSize);
@@ -557,7 +557,7 @@ const overwrite = (
       return true;
     },
     onSome: (item) => {
-      const only = Option.filter(Arr.head(extents), () => extents.length === 1);
+      const only = Option.filter(Array.head(extents), () => extents.length === 1);
       if (Option.isNone(only) || item.length > only.value.end - only.value.start) {
         return false;
       }
@@ -670,7 +670,7 @@ const replaceJxlCodestream = (
 ): Result.Result<Uint8Array, WriteError> => {
   const added = metadataBoxes(changes);
   return Result.succeed(
-    Arr.isReadonlyArrayNonEmpty(added)
+    Array.isReadonlyArrayNonEmpty(added)
       ? concat([
           JXL_SIGNATURE_BOX,
           [0, 0, 0, 0x14, ...asciiBytes("ftypjxl "), 0, 0, 0, 0, ...asciiBytes("jxl ")],

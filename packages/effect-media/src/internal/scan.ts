@@ -2,7 +2,7 @@
 // JPEG segments or PNG chunks. A loop rather than recursion, so that a file with
 // many segments cannot overflow the stack.
 import * as Option from "effect/Option";
-import * as P from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 
 /**
  * Calls `step` from `start` until it returns an `Option`: a number is the
@@ -15,7 +15,7 @@ export const scan = <A>(
   let at = start;
   for (;;) {
     const next = step(at);
-    if (!P.isNumber(next)) {
+    if (!Predicate.isNumber(next)) {
       return next;
     }
     if (next <= at) {

@@ -18,7 +18,7 @@ import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import { Operation } from "@thomasfosterau/effect-media/Transform";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -63,7 +63,7 @@ const background = (color: Color.Color): SharpColor => {
 const decode = (image: EncodedImage) =>
   Effect.gen(function* () {
     const format = MediaType.toImageFormat(image.mediaType).pipe(
-      Option.filter((f) => Arr.contains(decodable, f)),
+      Option.filter((f) => Array.contains(decodable, f)),
     );
     if (Option.isNone(format)) {
       return yield* unsupported(name, image.mediaType, "decode");

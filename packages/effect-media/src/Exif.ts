@@ -4,13 +4,13 @@
  * Reading is lenient: a malformed entry is skipped rather than failing the
  * whole read.
  */
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import { dual } from "effect/Function";
 import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Containers from "./internal/containers.ts";
 import * as Tiff from "./internal/tiff.ts";
 import * as Xmp from "./internal/xmp.ts";
@@ -257,7 +257,7 @@ const text = (self: Exif, directory: Directory, tag: number): Option.Option<stri
   get(self, directory, tag).pipe(
     Option.filter(Value.$is("Text")),
     Option.map(({ value }) => value.trim()),
-    Option.filter(Str.isNonEmpty),
+    Option.filter(String.isNonEmpty),
   );
 
 // Numbers, with rationals divided out; a zero denominator gives `NaN`.
@@ -269,12 +269,12 @@ const numbers = (self: Exif, directory: Directory, tag: number): ReadonlyArray<n
       Rationals: ({ values }) =>
         values.map(({ numerator, denominator }) => numerator / denominator),
       Text: () => [],
-      Bytes: ({ bytes }) => Array.from(bytes),
+      Bytes: ({ bytes }) => globalThis.Array.from(bytes),
     }),
   });
 
 const number = (self: Exif, directory: Directory, tag: number): Option.Option<number> =>
-  Option.filter(Arr.head(numbers(self, directory, tag)), Number.isFinite);
+  Option.filter(Array.head(numbers(self, directory, tag)), Number.isFinite);
 
 /** The EXIF orientation values: 1 is upright, 2–8 the mirrorings and right-angle rotations. */
 export type Orientation = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -372,7 +372,7 @@ const coordinate = (
   negative: string,
   limit: number,
 ): Option.Option<number> =>
-  Arr.match(numbers(self, "gps", tag), {
+  Array.match(numbers(self, "gps", tag), {
     onEmpty: () => Option.none(),
     onNonEmpty: ([degrees, minutes = 0, seconds = 0]) => {
       const isNegative = Option.exists(
@@ -387,7 +387,7 @@ const coordinate = (
   });
 
 const isBelowSeaLevel = (self: Exif): boolean =>
-  Option.exists(Arr.head(numbers(self, "gps", Tag.GPSAltitudeRef)), (ref) => ref === 1);
+  Option.exists(Array.head(numbers(self, "gps", Tag.GPSAltitudeRef)), (ref) => ref === 1);
 
 /** Where the photo was taken. Personal data: strip EXIF from images you publish if it should stay private. */
 export const location = (self: Exif): Option.Option<Location> =>
