@@ -25,6 +25,8 @@ const thumbnail = (photo: Uint8Array) =>
   }).pipe(Effect.provide(SharpBackend.layer));
 ```
 
+The core also reads and writes metadata without decoding pixels: EXIF (`Exif.read`, `write`, `set`), XMP, and `Exif.strip` / `stripLocation` to remove it, or only the location, before an image is published.
+
 A browser backend, vector graphics and drawing come next. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) to contribute; agents also read [AGENTS.md](AGENTS.md).
 
 ## License

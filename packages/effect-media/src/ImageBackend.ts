@@ -22,7 +22,11 @@ import { imageFormatMediaType, type ImageFormat, type MediaType } from "./MediaT
 import type { RasterImage } from "./Raster.ts";
 import type { Operation } from "./Transform.ts";
 
-/** What to encode to. `quality` runs from 1 to 100 for lossy formats; backends pick a default. */
+/**
+ * What to encode to. `quality` is a whole number from 1 to 100 for lossy
+ * formats; anything else fails with `EncodeError`. Without it, backends use
+ * the format's default.
+ */
 export interface EncodeOptions {
   readonly format: ImageFormat;
   readonly quality?: number;
@@ -113,17 +117,34 @@ export type Encoders<I> = {
   readonly [F in ImageFormat]?: (image: I, options: EncodeOptions) => PromiseLike<Uint8Array>;
 };
 
-/** Encodes with the encoder for `options.format`, or fails with `UnsupportedFormat`. */
+const validQuality = ({ quality: q }: EncodeOptions): boolean =>
+  q === undefined || (Number.isInteger(q) && q >= 1 && q <= 100);
+
+/**
+ * Encodes with the encoder for `options.format`. Fails with `UnsupportedFormat`
+ * when there is none, and with `EncodeError` for a `quality` outside 1 to 100,
+ * so every backend rejects it the same way.
+ */
 export const encodeWith = <I>(
   backend: string,
   encoders: Encoders<I>,
   image: I,
   options: EncodeOptions,
 ): Effect.Effect<EncodedImage, EncodeError | UnsupportedFormat> => {
+  const mediaType = imageFormatMediaType[options.format];
   const encoder = encoders[options.format];
-  return encoder === undefined
-    ? Effect.fail(unsupported(backend, imageFormatMediaType[options.format], "encode"))
-    : tryEncode(backend, options.format, () => encoder(image, options));
+  if (encoder === undefined) {
+    return Effect.fail(unsupported(backend, mediaType, "encode"));
+  }
+  return validQuality(options)
+    ? tryEncode(backend, options.format, () => encoder(image, options))
+    : Effect.fail(
+        new EncodeError({
+          backend,
+          mediaType,
+          reason: `quality must be a whole number from 1 to 100, not ${String(options.quality)}`,
+        }),
+      );
 };
 
 /**
