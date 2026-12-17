@@ -11,12 +11,26 @@ import * as Geometry from "./Geometry.ts";
 import * as Kernels from "./internal/kernels.ts";
 import { InvalidDimensions } from "./MediaError.ts";
 
-/** Decoded pixels: `width × height × 4` bytes of 8-bit sRGB RGBA, straight alpha. */
-export class RasterImage extends Data.Class<{
+const TypeId: unique symbol = Symbol.for("@thomasfosterau/effect-media/RasterImage");
+
+// Not exported: `make` is the only way in, so every raster holds exactly `width × height × 4` bytes.
+class Pixels extends Data.Class<{
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
-}> {}
+}> {
+  readonly [TypeId]: typeof TypeId = TypeId;
+}
+
+/**
+ * Decoded pixels: `width × height × 4` bytes of 8-bit sRGB RGBA, straight
+ * alpha. Built only by `make`, `fill` and the operations here, which check the
+ * size, so code that receives one can trust it.
+ */
+export type RasterImage = Pixels;
+
+/** Whether a value is a `RasterImage`. */
+export const isRasterImage = (u: unknown): u is RasterImage => u instanceof Pixels;
 
 /** Width and height must be positive integers no larger than this. */
 export const maxDimension = 65_535;
@@ -25,7 +39,10 @@ const validDimension = (n: number): boolean => Number.isInteger(n) && n > 0 && n
 
 /**
  * Wraps pixel data, checking that the dimensions are valid and that the buffer
- * holds exactly `width × height × 4` bytes. The buffer is not copied.
+ * holds exactly `width × height × 4` bytes.
+ *
+ * The raster takes ownership of `data`: it is not copied, so the caller must
+ * not write to it afterwards. Copy it first (`data.slice()`) to keep using it.
  */
 export const make = (
   width: number,
@@ -34,7 +51,7 @@ export const make = (
   backend = "core",
 ): Result.Result<RasterImage, InvalidDimensions> =>
   validDimension(width) && validDimension(height) && data.length === width * height * 4
-    ? Result.succeed(new RasterImage({ width, height, data }))
+    ? Result.succeed(new Pixels({ width, height, data }))
     : Result.fail(new InvalidDimensions({ backend, width, height }));
 
 /** A raster of one colour. */
@@ -75,16 +92,37 @@ export const pixel = (
   return Option.some([d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0, d[i + 3] ?? 0]);
 };
 
+// For kernel output whose size follows from a valid input.
 const raster = (width: number, height: number, data: Uint8Array): RasterImage =>
-  new RasterImage({ width, height, data });
+  new Pixels({ width, height, data });
 
-/** Copies out a rectangle, which must lie within the image (see `Transform.plan`). */
-export const crop = (self: RasterImage, rect: Geometry.Rect): RasterImage =>
-  raster(
-    rect.width,
-    rect.height,
-    Kernels.crop(self.data, self.width, rect.x, rect.y, rect.width, rect.height),
-  );
+const invalid = (width: number, height: number): Result.Result<never, InvalidDimensions> =>
+  Result.fail(new InvalidDimensions({ backend: "core", width, height }));
+
+/**
+ * Copies out a rectangle. Fails with `InvalidDimensions` (the rectangle's
+ * size) unless it is non-empty and lies within the image.
+ */
+export const crop = (
+  self: RasterImage,
+  rect: Geometry.Rect,
+): Result.Result<RasterImage, InvalidDimensions> =>
+  validDimension(rect.width) &&
+  validDimension(rect.height) &&
+  Number.isInteger(rect.x) &&
+  Number.isInteger(rect.y) &&
+  rect.x >= 0 &&
+  rect.y >= 0 &&
+  rect.x + rect.width <= self.width &&
+  rect.y + rect.height <= self.height
+    ? Result.succeed(
+        raster(
+          rect.width,
+          rect.height,
+          Kernels.crop(self.data, self.width, rect.x, rect.y, rect.width, rect.height),
+        ),
+      )
+    : invalid(rect.width, rect.height);
 
 /** Rotates clockwise by a right angle. */
 export const rotate = (self: RasterImage, degrees: 90 | 180 | 270): RasterImage => {
@@ -100,7 +138,13 @@ export const rotate = (self: RasterImage, degrees: 90 | 180 | 270): RasterImage 
 export const flip = (self: RasterImage, axis: "horizontal" | "vertical"): RasterImage =>
   raster(self.width, self.height, Kernels.flip(self.data, self.width, self.height, axis));
 
-/** Adds a border of the given widths, filled with a colour. */
+const validEdge = (n: number): boolean => Number.isInteger(n) && n >= 0;
+
+/**
+ * Adds a border of the given widths, filled with a colour. Fails with
+ * `InvalidDimensions` (the padded size) for a negative or fractional edge, or
+ * a result larger than `maxDimension`.
+ */
 export const pad = (
   self: RasterImage,
   edges: {
@@ -110,25 +154,52 @@ export const pad = (
     readonly left: number;
   },
   background: Color.Color,
-): RasterImage => {
+): Result.Result<RasterImage, InvalidDimensions> => {
   const width = self.width + edges.left + edges.right;
   const height = self.height + edges.top + edges.bottom;
-  return raster(
-    width,
-    height,
-    Kernels.pad(
-      self.data,
-      self.width,
-      self.height,
-      edges.left,
-      edges.top,
+  const valid =
+    validEdge(edges.top) &&
+    validEdge(edges.right) &&
+    validEdge(edges.bottom) &&
+    validEdge(edges.left) &&
+    validDimension(width) &&
+    validDimension(height);
+  if (!valid) {
+    return invalid(width, height);
+  }
+  return Result.succeed(
+    raster(
       width,
       height,
-      Color.toRgba8(background),
+      Kernels.pad(
+        self.data,
+        self.width,
+        self.height,
+        edges.left,
+        edges.top,
+        width,
+        height,
+        Color.toRgba8(background),
+      ),
     ),
   );
 };
 
-/** Resamples to an exact size by picking the nearest source pixel. */
-export const resizeNearest = (self: RasterImage, width: number, height: number): RasterImage =>
-  raster(width, height, Kernels.resizeNearest(self.data, self.width, self.height, width, height));
+/**
+ * Resamples to an exact size by picking the nearest source pixel. Fails with
+ * `InvalidDimensions` for a size that is not a whole number from 1 to `maxDimension`.
+ */
+export const resizeNearest = (
+  self: RasterImage,
+  width: number,
+  height: number,
+): Result.Result<RasterImage, InvalidDimensions> =>
+  validDimension(width) && validDimension(height)
+    ? Result.succeed(
+        raster(
+          width,
+          height,
+          Kernels.resizeNearest(self.data, self.width, self.height, width, height),
+        ),
+      )
+    : invalid(width, height);

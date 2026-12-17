@@ -16,7 +16,7 @@ import {
   type Encoders,
 } from "@thomasfosterau/effect-media/ImageBackend";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
-import type * as MediaError from "@thomasfosterau/effect-media/MediaError";
+import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import { Operation } from "@thomasfosterau/effect-media/Transform";
@@ -24,6 +24,7 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import sharp, { type Color as SharpColor, type OutputInfo, type Sharp } from "sharp";
 
 const name = "sharp";
@@ -38,12 +39,20 @@ const decodable: ReadonlyArray<MediaType.ImageFormat> = [
   "webp",
 ];
 
-const toRaster = ({ data, info }: { readonly data: Buffer; readonly info: OutputInfo }) =>
-  new Raster.RasterImage({
-    width: info.width,
-    height: info.height,
-    data: new Uint8Array(data.buffer, data.byteOffset, data.length),
-  });
+type Output = { readonly data: Buffer; readonly info: OutputInfo };
+
+// Every pipeline ends in `ensureAlpha` or starts from RGBA, so anything but four channels is a mismatch.
+const toRaster = ({ data, info }: Output): Option.Option<Raster.RasterImage> =>
+  info.channels === 4
+    ? Result.getSuccess(
+        Raster.make(
+          info.width,
+          info.height,
+          new Uint8Array(data.buffer, data.byteOffset, data.length),
+          name,
+        ),
+      )
+    : Option.none();
 
 const fromRaw = (
   operation: Operation,
@@ -51,7 +60,20 @@ const fromRaw = (
 ): Effect.Effect<Raster.RasterImage, MediaError.TransformError> =>
   tryApply(name, operation, () =>
     pipeline.raw({ depth: "uchar" }).toBuffer({ resolveWithObject: true }),
-  ).pipe(Effect.map(toRaster));
+  ).pipe(
+    Effect.flatMap((output) =>
+      Effect.fromOption(toRaster(output)).pipe(
+        Effect.mapError(
+          () =>
+            new MediaError.TransformError({
+              backend: name,
+              operation: operation._tag,
+              reason: `libvips returned ${output.info.channels} channels, not RGBA`,
+            }),
+        ),
+      ),
+    ),
+  );
 
 const toSharp = (image: Raster.RasterImage): Sharp =>
   sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } });
@@ -85,7 +107,16 @@ const decode = (image: EncodedImage) =>
         .raw({ depth: "uchar" })
         .toBuffer({ resolveWithObject: true }),
     );
-    return toRaster(decoded);
+    return yield* Effect.fromOption(toRaster(decoded)).pipe(
+      Effect.mapError(
+        () =>
+          new MediaError.DecodeError({
+            backend: name,
+            mediaType: image.mediaType,
+            reason: `libvips returned ${decoded.info.channels} channels, not RGBA`,
+          }),
+      ),
+    );
   });
 
 const bytesOf = async (pipeline: Sharp): Promise<Uint8Array> => {
@@ -120,7 +151,8 @@ const apply = (
     Resample: ({ width, height, kernel }) =>
       // libvips samples nearest neighbour differently; the core one keeps every backend identical.
       kernel === "nearest"
-        ? Effect.succeed(Raster.resizeNearest(image, width, height))
+        ? // The plan only asks for valid sizes, so a failure here is a defect.
+          Effect.orDie(Effect.fromResult(Raster.resizeNearest(image, width, height)))
         : run(toSharp(image).resize(width, height, { fit: "fill", kernel })),
     Crop: ({ rect }) =>
       run(

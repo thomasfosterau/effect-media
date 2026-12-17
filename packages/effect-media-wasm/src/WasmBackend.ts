@@ -31,6 +31,7 @@ import { Operation, type Kernel } from "@thomasfosterau/effect-media/Transform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 const name = "wasm";
 
@@ -74,12 +75,13 @@ const toImageData = (image: Raster.RasterImage): ImageData => ({
   colorSpace: "srgb",
 });
 
-const fromImageData = (image: ImageData): Raster.RasterImage =>
-  new Raster.RasterImage({
-    width: image.width,
-    height: image.height,
-    data: new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength).slice(),
-  });
+const fromImageData = (image: ImageData) =>
+  Raster.make(
+    image.width,
+    image.height,
+    new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength).slice(),
+    name,
+  );
 
 type Decoders = {
   readonly [F in MediaType.ImageFormat]?: (
@@ -135,7 +137,18 @@ const decode = (image: EncodedImage) =>
                     reason: "decoding failed",
                   }),
                 ),
-              onSome: (decoded) => Effect.succeed(fromImageData(decoded)),
+              onSome: (decoded) =>
+                Effect.fromResult(fromImageData(decoded)).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new MediaError.DecodeError({
+                        backend: name,
+                        mediaType: image.mediaType,
+                        reason: cause.message,
+                        cause,
+                      }),
+                  ),
+                ),
             }),
           ),
         ),
@@ -158,7 +171,7 @@ const resample = (
   width: number,
   height: number,
   kernel: Kernel,
-): Raster.RasterImage => {
+): Result.Result<Raster.RasterImage, MediaError.InvalidDimensions> => {
   if (kernel === "nearest") {
     return Raster.resizeNearest(image, width, height);
   }
@@ -173,26 +186,31 @@ const resample = (
     true,
     false,
   );
-  return new Raster.RasterImage({
+  return Raster.make(
     width,
     height,
-    data: new Uint8Array(out.buffer, out.byteOffset, out.byteLength),
-  });
+    new Uint8Array(out.buffer, out.byteOffset, out.byteLength),
+    name,
+  );
 };
 
 const apply = (
   image: Raster.RasterImage,
   operation: Operation,
 ): Effect.Effect<Raster.RasterImage> =>
-  // The core kernels only throw on an operation the plan never produces, so a throw is a defect.
-  Effect.sync(() =>
-    Operation.match(operation, {
-      Resample: ({ width, height, kernel }) => resample(image, width, height, kernel),
-      Crop: ({ rect }) => Raster.crop(image, rect),
-      Rotate: ({ degrees }) => Raster.rotate(image, degrees),
-      Flip: ({ axis }) => Raster.flip(image, axis),
-      Pad: (pad) => Raster.pad(image, pad, pad.background),
-    }),
+  // The plan only produces operations that fit the image, so a failure here is a defect.
+  Effect.orDie(
+    Effect.suspend(() =>
+      Effect.fromResult(
+        Operation.match(operation, {
+          Resample: ({ width, height, kernel }) => resample(image, width, height, kernel),
+          Crop: ({ rect }) => Raster.crop(image, rect),
+          Rotate: ({ degrees }) => Result.succeed(Raster.rotate(image, degrees)),
+          Flip: ({ axis }) => Result.succeed(Raster.flip(image, axis)),
+          Pad: (pad) => Raster.pad(image, pad, pad.background),
+        }),
+      ),
+    ),
   );
 
 /**

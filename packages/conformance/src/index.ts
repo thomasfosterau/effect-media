@@ -236,7 +236,7 @@ export const suite = (
                 [
                   "crop",
                   Transform.crop(1, 1, 3, 2),
-                  Raster.crop(pattern, Geometry.rect(1, 1, 3, 2)),
+                  unwrap(Raster.crop(pattern, Geometry.rect(1, 1, 3, 2))),
                 ],
                 ["rotate 90", Transform.rotate(90), Raster.rotate(pattern, 90)],
                 ["rotate 180", Transform.rotate(180), Raster.rotate(pattern, 180)],
@@ -253,16 +253,18 @@ export const suite = (
                     { top: 1, right: 2, bottom: 3, left: 4 },
                     Color.rgb8(10, 20, 30, 0.5),
                   ),
-                  Raster.pad(
-                    pattern,
-                    { top: 1, right: 2, bottom: 3, left: 4 },
-                    Color.rgb8(10, 20, 30, 0.5),
+                  unwrap(
+                    Raster.pad(
+                      pattern,
+                      { top: 1, right: 2, bottom: 3, left: 4 },
+                      Color.rgb8(10, 20, 30, 0.5),
+                    ),
                   ),
                 ],
                 [
                   "nearest resize",
                   Transform.resize({ width: 10, height: 7, fit: "fill", kernel: "nearest" }),
-                  Raster.resizeNearest(pattern, 10, 7),
+                  unwrap(Raster.resizeNearest(pattern, 10, 7)),
                 ],
               ];
             yield* each(cases, ([what, step, expected]) =>
