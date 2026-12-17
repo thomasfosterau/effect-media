@@ -12,6 +12,9 @@ const bytes = (...parts: ReadonlyArray<string | ReadonlyArray<number>>): Uint8Ar
 
 const sniffed = (input: Uint8Array): Option.Option<string> => MediaType.sniff(input);
 
+const ftyp = (major: string, ...compatible: Array<string>) =>
+  bytes([0, 0, 0, 16 + 4 * compatible.length], "ftyp", major, [0, 0, 0, 0], ...compatible);
+
 describe("MediaType", () => {
   it("parse normalises case and drops parameters", () => {
     assert.deepStrictEqual(MediaType.parse("Image/PNG; charset=binary"), Option.some("image/png"));
@@ -54,8 +57,6 @@ describe("MediaType", () => {
     });
 
     it("tells AVIF, HEIF and MP4 apart by their ftyp brands", () => {
-      const ftyp = (major: string, ...compatible: Array<string>) =>
-        bytes([0, 0, 0, 16 + 4 * compatible.length], "ftyp", major, [0, 0, 0, 0], ...compatible);
       assert.deepStrictEqual(sniffed(ftyp("avif", "mif1", "miaf")), Option.some("image/avif"));
       assert.deepStrictEqual(sniffed(ftyp("mif1", "avif")), Option.some("image/avif"));
       assert.deepStrictEqual(sniffed(ftyp("heic", "mif1")), Option.some("image/heif"));

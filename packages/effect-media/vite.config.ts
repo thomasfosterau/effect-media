@@ -25,5 +25,14 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    // On for every run, so CI enforces the floor. Raise it as coverage grows; never lower it.
+    coverage: {
+      enabled: true,
+      provider: "istanbul",
+      reporter: ["text-summary", "json"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.ts"],
+      thresholds: { statements: 88, branches: 77, functions: 82, lines: 88 },
+    },
   },
 });

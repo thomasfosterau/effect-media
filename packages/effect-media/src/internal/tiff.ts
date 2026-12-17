@@ -402,10 +402,8 @@ export const serialize = (contents: Contents): Uint8Array => {
 
   // Pointer values never change a directory's size, so lay out with zeros first.
   const sizes = present.map((name) => blockSize(entriesOf(name, () => 0, 0)));
-  const offsets = sizes.reduce<Array<number>>(
-    (acc, _, i) => [...acc, i === 0 ? 8 : (acc[i - 1] ?? 0) + (sizes[i - 1] ?? 0)],
-    [],
-  );
+  // Each directory starts where the previous one ends, after the 8-byte header.
+  const offsets = Array.scan(sizes, 8, (start, size) => start + size).slice(0, sizes.length);
   const end = (offsets.at(-1) ?? 8) + (sizes.at(-1) ?? 0);
   const offsetOf = (name: Directory) => offsets[present.indexOf(name)] ?? 0;
 

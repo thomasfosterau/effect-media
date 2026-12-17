@@ -20,10 +20,10 @@ const planned = (
 const sizeOf = (plan: Transform.Plan) => `${plan.width}x${plan.height}`;
 const tags = (plan: Transform.Plan) => plan.operations.map((operation) => operation._tag);
 
+const box = (fit: Transform.Fit) => Transform.resize({ width: 200, height: 200, fit });
+
 describe("Transform.plan", () => {
   describe("resize", () => {
-    const box = (fit: Transform.Fit) => Transform.resize({ width: 200, height: 200, fit });
-
     it("gives every fit its CSS object-fit meaning", () => {
       assert.strictEqual(sizeOf(planned([400, 300], [box("fill")])), "200x200");
       assert.strictEqual(sizeOf(planned([400, 300], [box("inside")])), "200x150");

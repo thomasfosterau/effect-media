@@ -394,20 +394,21 @@ const VP8X_XMP = 0x04;
 const VP8X_EXIF = 0x08;
 const VP8X_ALPHA = 0x10;
 
+const vp8xChunk = (width: number, height: number, flags: number): RiffChunk => ({
+  type: "VP8X",
+  data: Uint8Array.from([flags, 0, 0, 0, ...toLe24(width - 1), ...toLe24(height - 1)]),
+});
+
 // The VP8X header a simple (lossy or lossless) WebP needs before it can carry metadata.
 const vp8x = (image: RiffChunk): Option.Option<RiffChunk> => {
   const { type, data } = image;
-  const header = (width: number, height: number, flags: number): RiffChunk => ({
-    type: "VP8X",
-    data: Uint8Array.from([flags, 0, 0, 0, ...toLe24(width - 1), ...toLe24(height - 1)]),
-  });
   if (type === "VP8 " && startsWith(data, [0x9d, 0x01, 0x2a], 3)) {
-    return Option.some(header(le16(data, 6) & 0x3fff, le16(data, 8) & 0x3fff, 0));
+    return Option.some(vp8xChunk(le16(data, 6) & 0x3fff, le16(data, 8) & 0x3fff, 0));
   }
   if (type === "VP8L" && data[0] === 0x2f) {
     const bits = le32(data, 1);
     const alpha = (bits >>> 28) & 1 ? VP8X_ALPHA : 0;
-    return Option.some(header((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1, alpha));
+    return Option.some(vp8xChunk((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1, alpha));
   }
   return Option.none();
 };

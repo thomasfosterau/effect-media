@@ -2,6 +2,24 @@ import { recommended } from "@effect/tsgo/oxlint-presets";
 import effect from "@enfect/oxlint";
 import { defineConfig } from "vite-plus";
 
+/** The Oxlint config shape the presets share, named without depending on `oxlint` directly. */
+type OxlintConfig = typeof recommended;
+
+/** `config` with every `warn` raised to `error`: this repository has no warn tier, since `vp check` passes on warnings. */
+const atError = (config: OxlintConfig): OxlintConfig => ({
+  ...config,
+  rules: Object.fromEntries(
+    Object.entries(config.rules ?? {}).map(([rule, setting]) => [
+      rule,
+      setting === "warn"
+        ? "error"
+        : Array.isArray(setting) && setting[0] === "warn"
+          ? ["error", ...setting.slice(1)]
+          : setting,
+    ]),
+  ),
+});
+
 const ignorePatterns = ["**/dist/**", "**/coverage/**", "**/node_modules/**", ".changeset/*.md"];
 
 // Each package's type-check projects: its `src` first, then its tests.
@@ -29,8 +47,17 @@ export default defineConfig({
     // Type-aware linting through the tsrs that vite-plus bundles, patched by
     // `effect-tsgo patch --oxlint` (the `prepare` script) so that
     // `@effect/tsgo`'s `effecttsgo/*` rules run too.
-    extends: [recommended, effect.configs.recommended],
+    extends: [atError(recommended), atError(effect.configs.recommended)],
     plugins: ["typescript", "unicorn", "oxc", "import", "vitest"],
+    categories: {
+      correctness: "error",
+      suspicious: "error",
+      perf: "error",
+    },
+    rules: {
+      // `_tag` is how Effect's tagged unions are told apart.
+      "no-underscore-dangle": "off",
+    },
     options: { typeAware: true, typeCheck: true },
     overrides: [
       {
@@ -55,14 +82,24 @@ export default defineConfig({
         // One-off Node scripts, such as the fixture generator: plain
         // sequential code reads best.
         files: ["packages/*/scripts/**"],
-        rules: { "effect/imperative-loops": "off" },
+        rules: { "effect/imperative-loops": "off", "no-await-in-loop": "off" },
+      },
+      {
+        // `Data.TaggedEnum` cases with no fields are empty objects by design.
+        files: ["packages/effect-media/src/internal/containers.ts"],
+        rules: { "typescript/no-generated-empty-object-type": "off" },
+      },
+      {
+        // The config loads before dependencies resolve, so it can't import `effect`.
+        files: ["vite.config.ts"],
+        rules: { "effect/avoid-native-object-helpers": "off" },
       },
       {
         files: ["**/tests/**"],
         rules: {
           // Count the `assert*` helpers tests share as assertions.
           "vitest/expect-expect": [
-            "warn",
+            "error",
             { assertFunctionNames: ["assert", "assert.*", "assert*"] },
           ],
         },

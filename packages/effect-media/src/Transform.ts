@@ -270,15 +270,20 @@ const planStep =
   (orientation: Orientation) =>
   (state: State, step: Transform): State =>
     Transform.match(step, {
-      Resize: (resize) => planResize(state, resize),
-      Crop: (crop) => planCrop(state, crop),
-      Rotate: (rotate) =>
-        rotate.degrees === 180
-          ? push(state, state.width, state.height, rotate)
-          : push(state, state.height, state.width, rotate),
-      Flip: (flip) => push(state, state.width, state.height, flip),
-      Pad: (pad) =>
-        push(state, state.width + pad.left + pad.right, state.height + pad.top + pad.bottom, pad),
+      Resize: (options) => planResize(state, options),
+      Crop: (rect) => planCrop(state, rect),
+      Rotate: (turn) =>
+        turn.degrees === 180
+          ? push(state, state.width, state.height, turn)
+          : push(state, state.height, state.width, turn),
+      Flip: (mirror) => push(state, state.width, state.height, mirror),
+      Pad: (edges) =>
+        push(
+          state,
+          state.width + edges.left + edges.right,
+          state.height + edges.top + edges.bottom,
+          edges,
+        ),
       AutoOrient: () => {
         const swap = orientation >= 5;
         return push(
