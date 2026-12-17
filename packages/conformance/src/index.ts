@@ -283,6 +283,15 @@ export const suite = (name: string, backend: Layer.Layer<ImageBackend, never>): 
             assert.strictEqual(error._tag, "UnsupportedFormat");
           }),
         );
+
+        it.effect("fails with EncodeError for a quality outside 1 to 100", () =>
+          each([0, 101, 50.5, Number.NaN], (quality) =>
+            Effect.gen(function* () {
+              const error = yield* Effect.flip(Image.encode(pattern, { format: "jpeg", quality }));
+              assert.strictEqual(error._tag, "EncodeError", String(quality));
+            }),
+          ),
+        );
       });
 
       describe("thumbnails", () => {

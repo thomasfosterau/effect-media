@@ -29,8 +29,9 @@ catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
 
 catalogs:
+  # The lowest version CI tests: Effect 4 minors can still break while it is in beta.
   peers:
-    effect: ^4.1.5
+    effect: ^4.2.1
 
 overrides:
   # vite-plus ships its own build of Vite; keep every package on it.
