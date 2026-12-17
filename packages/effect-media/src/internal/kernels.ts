@@ -1,14 +1,31 @@
 // Per-pixel loops over RGBA8 buffers. These are the hot paths CONTRIBUTING
-// allows to be plain code: an Effect `Array` pipeline here allocates per pixel.
+// allows to be plain code. Each pixel moves as one 32-bit word: the bytes are
+// read and written back unchanged, so the platform's endianness never shows.
 
 type Rgba = readonly [number, number, number, number];
 
+// A word view of the pixels; a buffer at an unaligned offset is copied once.
+const words = (data: Uint8Array): Uint32Array =>
+  data.byteOffset % 4 === 0
+    ? new Uint32Array(data.buffer, data.byteOffset, data.length >> 2)
+    : new Uint32Array(data.slice().buffer);
+
+interface Output {
+  readonly bytes: Uint8Array;
+  readonly words: Uint32Array;
+}
+
+const output = (pixels: number): Output => {
+  const bytes = new Uint8Array(pixels * 4);
+  return { bytes, words: new Uint32Array(bytes.buffer) };
+};
+
+const pack = (rgba: Rgba): number => new Uint32Array(Uint8Array.from(rgba).buffer)[0] ?? 0;
+
 export const fill = (width: number, height: number, rgba: Rgba): Uint8Array => {
-  const out = new Uint8Array(width * height * 4);
-  for (let i = 0; i < out.length; i += 4) {
-    out.set(rgba, i);
-  }
-  return out;
+  const out = output(width * height);
+  out.words.fill(pack(rgba));
+  return out.bytes;
 };
 
 export const crop = (
@@ -27,28 +44,48 @@ export const crop = (
   return out;
 };
 
+// A half turn reverses the pixel order.
+const reverse = (src: Uint32Array, dst: Uint32Array): void => {
+  const last = dst.length - 1;
+  for (let i = 0; i <= last; i++) {
+    dst[last - i] = src[i] ?? 0;
+  }
+};
+
+// Output rows are `height` pixels wide. Source (x, y) goes to (height - 1 - y, x)
+// clockwise and to (y, width - 1 - x) anticlockwise.
+const quarter = (
+  src: Uint32Array,
+  dst: Uint32Array,
+  width: number,
+  height: number,
+  clockwise: boolean,
+): void => {
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const column = clockwise ? height - 1 - y : y;
+    const first = clockwise ? 0 : width - 1;
+    const step = clockwise ? height : -height;
+    for (let x = 0; x < width; x++) {
+      dst[first * height + x * step + column] = src[row + x] ?? 0;
+    }
+  }
+};
+
 export const rotate = (
   data: Uint8Array,
   width: number,
   height: number,
   degrees: 90 | 180 | 270,
 ): Uint8Array => {
-  const out = new Uint8Array(data.length);
-  const outWidth = degrees === 180 ? width : height;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      // Destination of source (x, y) after a clockwise rotation.
-      const [dx, dy] =
-        degrees === 90
-          ? [height - 1 - y, x]
-          : degrees === 180
-            ? [width - 1 - x, height - 1 - y]
-            : [y, width - 1 - x];
-      const from = (y * width + x) * 4;
-      out.set(data.subarray(from, from + 4), (dy * outWidth + dx) * 4);
-    }
+  const src = words(data);
+  const out = output(width * height);
+  if (degrees === 180) {
+    reverse(src, out.words);
+  } else {
+    quarter(src, out.words, width, height, degrees === 90);
   }
-  return out;
+  return out.bytes;
 };
 
 export const flip = (
@@ -57,18 +94,25 @@ export const flip = (
   height: number,
   axis: "horizontal" | "vertical",
 ): Uint8Array => {
-  const out = new Uint8Array(data.length);
+  if (axis === "vertical") {
+    const out = new Uint8Array(width * height * 4);
+    const rowBytes = width * 4;
+    for (let y = 0; y < height; y++) {
+      out.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), (height - 1 - y) * rowBytes);
+    }
+    return out;
+  }
+  const src = words(data);
+  const out = output(width * height);
+  const dst = out.words;
   for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const end = row + width - 1;
     for (let x = 0; x < width; x++) {
-      const from = (y * width + x) * 4;
-      const to =
-        axis === "horizontal"
-          ? (y * width + (width - 1 - x)) * 4
-          : ((height - 1 - y) * width + x) * 4;
-      out.set(data.subarray(from, from + 4), to);
+      dst[end - x] = src[row + x] ?? 0;
     }
   }
-  return out;
+  return out.bytes;
 };
 
 export const pad = (
@@ -95,15 +139,21 @@ export const resizeNearest = (
   outWidth: number,
   outHeight: number,
 ): Uint8Array => {
-  const out = new Uint8Array(outWidth * outHeight * 4);
+  const src = words(data);
+  const out = output(outWidth * outHeight);
+  const dst = out.words;
+  // Sample at pixel centres, as libvips does; the source column depends only on x.
+  const columns = new Uint32Array(outWidth);
+  for (let x = 0; x < outWidth; x++) {
+    columns[x] = Math.min(width - 1, Math.floor(((x + 0.5) * width) / outWidth));
+  }
   for (let y = 0; y < outHeight; y++) {
-    // Sample at pixel centres, as libvips does.
     const sy = Math.min(height - 1, Math.floor(((y + 0.5) * height) / outHeight));
+    const from = sy * width;
+    const to = y * outWidth;
     for (let x = 0; x < outWidth; x++) {
-      const sx = Math.min(width - 1, Math.floor(((x + 0.5) * width) / outWidth));
-      const from = (sy * width + sx) * 4;
-      out.set(data.subarray(from, from + 4), (y * outWidth + x) * 4);
+      dst[to + x] = src[from + (columns[x] ?? 0)] ?? 0;
     }
   }
-  return out;
+  return out.bytes;
 };
