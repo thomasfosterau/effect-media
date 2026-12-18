@@ -42,18 +42,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          pnpm run version
-          if git diff --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No changesets to consume; proceeding to publish."
-          else
+          if ls .changeset/*.md 2>/dev/null | grep -qv README; then
+            pnpm run version
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
             git commit -m "Version Packages"
-            git push origin HEAD:changeset-release/main
+            git push --force-with-lease=changeset-release/main --force-if-includes origin HEAD:changeset-release/main
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Pushed changeset-release/main; publish runs after that PR merges."
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changesets to consume; proceeding to publish."
           fi
       - name: Publish
         if: steps.version.outputs.changed == 'false'
