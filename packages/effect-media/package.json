@@ -1,6 +1,6 @@
 {
   "name": "@thomasfosterau/effect-media",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Images, graphics, audio and video for Effect: core data types and operations.",
   "keywords": [
     "color",
