@@ -1,0 +1,44 @@
+name: Release
+
+# With changesets pending on main this opens the "Version Packages" PR; once
+# that PR is merged and the changesets are consumed, it builds and publishes
+# the fixed package group with npm provenance through the trusted publisher
+# bound to this workflow's release job (no tokens, OIDC only).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: voidzero-dev/setup-vp@3496cbd4e491436c9ab28d631857a07692cf5a74 # v1.23.0
+        with:
+          version-file: pnpm-workspace.yaml
+          cache: true
+          run-install: true
+      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          version: pnpm run version
+          publish: vp run build && pnpm -r publish --provenance --access public --no-git-checks
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
