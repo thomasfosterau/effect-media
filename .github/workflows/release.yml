@@ -1,8 +1,9 @@
 name: Release
 
-# With changesets pending on main this opens the "Version Packages" PR; once
-# that PR is merged and the changesets are consumed, it builds and publishes
-# the fixed package group with npm provenance through the trusted publisher
+# With changesets pending on main this versions the fixed package group and
+# pushes the changeset-release/main branch (the "Version Packages" PR is opened
+# from it); once that PR is merged and the changesets are consumed, it builds
+# and publishes the group with npm provenance through the trusted publisher
 # bound to this workflow's release job (no tokens, OIDC only).
 
 on:
@@ -36,9 +37,26 @@ jobs:
           version-file: pnpm-workspace.yaml
           cache: true
           run-install: true
-      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
-        with:
-          version-script: pnpm run version
-          publish-script: vp run build && pnpm -r publish --provenance --access public --no-git-checks
+      - name: Version the fixed group
+        id: version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pnpm run version
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changesets to consume; proceeding to publish."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Version Packages"
+            git push origin HEAD:changeset-release/main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Pushed changeset-release/main; publish runs after that PR merges."
+          fi
+      - name: Publish
+        if: steps.version.outputs.changed == 'false'
+        run: |
+          vp run build
+          pnpm -r publish --provenance --access public --no-git-checks
