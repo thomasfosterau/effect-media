@@ -1,0 +1,62 @@
+{
+  "name": "@thomasfosterau/effect-media-cloudflare",
+  "version": "0.1.0",
+  "description": "Cloudflare Images, through a Worker's Images binding, as an effect-media backend.",
+  "keywords": [
+    "cloudflare",
+    "cloudflare-images",
+    "effect",
+    "effect-media",
+    "image",
+    "workers"
+  ],
+  "homepage": "https://github.com/thomasfosterau/effect-media#readme",
+  "bugs": {
+    "url": "https://github.com/thomasfosterau/effect-media/issues"
+  },
+  "license": "MIT",
+  "author": "Thomas Foster",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thomasfosterau/effect-media.git",
+    "directory": "packages/effect-media-cloudflare"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./CloudflareImagesBackend": {
+      "types": "./dist/CloudflareImagesBackend.d.ts",
+      "default": "./dist/CloudflareImagesBackend.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@thomasfosterau/effect-media": "workspace:*",
+    "@thomasfosterau/effect-media-conformance": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "sharp": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@thomasfosterau/effect-media": "workspace:^",
+    "effect": "catalog:peers"
+  }
+}

@@ -11,7 +11,7 @@ Read the [README](../README.md) first. Agents should also read [AGENTS.md](../AG
 
 ## Toolchain
 
-[Vite+](https://viteplus.dev) (`vp`) manages Node and pnpm; use it rather than calling them directly (`vp exec <bin>`, not `npx`). The repository is a pnpm workspace: the core package lives in `packages/effect-media`, each backend has its own package beside it (`effect-media-sharp`, `effect-media-wasm`), and `packages/conformance` holds the private test suite and fixtures every backend runs. Workspace packages resolve each other's TypeScript source through the `effect-media-source` export condition, so nothing needs building before it is type-checked or tested.
+[Vite+](https://viteplus.dev) (`vp`) manages Node and pnpm; use it rather than calling them directly (`vp exec <bin>`, not `npx`). The repository is a pnpm workspace: the core package lives in `packages/effect-media`, each backend has its own package beside it (`effect-media-sharp`, `effect-media-wasm`, `effect-media-cloudflare`), and `packages/conformance` holds the private test suite and fixtures every backend runs. Workspace packages resolve each other's TypeScript source through the `effect-media-source` export condition, so nothing needs building before it is type-checked or tested.
 
 | Command            | What it does                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------------- |

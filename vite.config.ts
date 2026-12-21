@@ -31,6 +31,8 @@ const typeChecks = [
   "packages/effect-media-wasm/tsconfig.json",
   "packages/effect-media-wasm/tsconfig.portable.json",
   "packages/effect-media-wasm/tests/tsconfig.json",
+  "packages/effect-media-cloudflare/tsconfig.json",
+  "packages/effect-media-cloudflare/tests/tsconfig.json",
   "packages/conformance/tsconfig.json",
 ] as const;
 
@@ -69,7 +71,7 @@ export default defineConfig({
       {
         // Per-pixel loops over byte buffers: an `Array` pipeline here would
         // allocate for every pixel.
-        files: ["packages/*/src/internal/kernels.ts"],
+        files: ["packages/*/src/internal/kernels.ts", "packages/*/src/internal/png.ts"],
         rules: { "effect/imperative-loops": "off" },
       },
       {

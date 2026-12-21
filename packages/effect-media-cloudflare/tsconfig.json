@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"],
+  // Web streams, `CompressionStream` and `Response`, as Workers provide them; no Node types.
+  "compilerOptions": { "lib": ["es2023", "dom"] }
+}
