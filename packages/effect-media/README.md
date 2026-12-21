@@ -1,6 +1,6 @@
 # @thomasfosterau/effect-media
 
-The core of [effect-media](../../README.md): media data types and operations for [Effect](https://effect.website), with no native or wasm dependencies, so it runs on every JavaScript runtime. Decoding and encoding need a backend, such as [`effect-media-sharp`](../effect-media-sharp) or [`effect-media-wasm`](../effect-media-wasm).
+The core of [effect-media](../../README.md): media data types and operations for [Effect](https://effect.website), with no native or wasm dependencies, so it runs on every JavaScript runtime. Decoding and encoding need a backend, such as [`effect-media-sharp`](../effect-media-sharp), [`effect-media-wasm`](../effect-media-wasm) or [`effect-media-cloudflare`](../effect-media-cloudflare).
 
 | Module         | What it holds                                                                          |
 | -------------- | -------------------------------------------------------------------------------------- |

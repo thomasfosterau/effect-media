@@ -7,11 +7,12 @@ An experimental library for working with images, audio and video with [Effect](h
 
 It decodes, transforms and encodes images through interchangeable backends, which all pass the same [conformance suite](packages/conformance):
 
-| Package                                                             | What it is                                                                                             |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`@thomasfosterau/effect-media`](packages/effect-media)             | The core: data types, transforms as data, and the `ImageBackend` service                               |
-| [`@thomasfosterau/effect-media-sharp`](packages/effect-media-sharp) | A backend on [sharp](https://sharp.pixelplumbing.com) (libvips), for Node, Bun and Deno                |
-| [`@thomasfosterau/effect-media-wasm`](packages/effect-media-wasm)   | A backend on WebAssembly codecs ([jSquash](https://github.com/jamsinclair/jSquash)), for every runtime |
+| Package                                                                       | What it is                                                                                                     |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`@thomasfosterau/effect-media`](packages/effect-media)                       | The core: data types, transforms as data, and the `ImageBackend` service                                       |
+| [`@thomasfosterau/effect-media-sharp`](packages/effect-media-sharp)           | A backend on [sharp](https://sharp.pixelplumbing.com) (libvips), for Node, Bun and Deno                        |
+| [`@thomasfosterau/effect-media-wasm`](packages/effect-media-wasm)             | A backend on WebAssembly codecs ([jSquash](https://github.com/jamsinclair/jSquash)), for every runtime         |
+| [`@thomasfosterau/effect-media-cloudflare`](packages/effect-media-cloudflare) | A backend on [Cloudflare Images](https://developers.cloudflare.com/images/), through a Worker's Images binding |
 
 ```ts
 import { Image, Transform } from "@thomasfosterau/effect-media";
