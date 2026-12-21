@@ -12,6 +12,7 @@ import encodePng from "@jsquash/png/encode.js";
 import initResize, { resize as wasmResize } from "@jsquash/resize/lib/resize/pkg/squoosh_resize.js";
 import decodeWebp, { init as initWebpDecode } from "@jsquash/webp/decode.js";
 import encodeWebp, { init as initWebpEncode } from "@jsquash/webp/encode.js";
+import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import type { EncodedImage } from "@thomasfosterau/effect-media/Encoded";
 import {
   checkDeclaredSize,
@@ -27,6 +28,7 @@ import {
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
+import * as Transform from "@thomasfosterau/effect-media/Transform";
 import { Operation, type Kernel } from "@thomasfosterau/effect-media/Transform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -221,12 +223,39 @@ const decode = (ready: Ready) => (image: EncodedImage) =>
                         cause,
                       }),
                   ),
+                  Effect.flatMap((raster) => upright(image, raster)),
                 ),
             }),
           ),
         ),
     },
   );
+
+// libavif leaves an AVIF's container rotation and mirroring to the caller, and
+// backends return AVIF and HEIF pixels with it applied.
+const upright = (
+  image: EncodedImage,
+  raster: Raster.RasterImage,
+): Effect.Effect<Raster.RasterImage> => {
+  const orientation = Encoded.containerOrientation(image);
+  return orientation === 1
+    ? Effect.succeed(raster)
+    : Effect.orDie(
+        Effect.fromResult(
+          Transform.plan(raster, [Transform.autoOrient()], orientation, {
+            maxPixels: Number.POSITIVE_INFINITY,
+          }),
+        ),
+      ).pipe(
+        Effect.flatMap(({ operations }) =>
+          Effect.reduce(
+            operations,
+            () => raster,
+            (acc, operation) => applyLoaded(acc, operation),
+          ),
+        ),
+      );
+};
 
 const encode = (ready: Ready) => (image: Raster.RasterImage, options: EncodeOptions) =>
   readyFor(ready, encoderCodec, options.format).pipe(

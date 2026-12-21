@@ -299,7 +299,8 @@ const isOrientation = (value: number): value is Orientation =>
 
 /**
  * How the stored pixels should be turned for display. HEIF and AVIF record
- * this in their own `irot` and `imir` properties, which take precedence.
+ * this in their own `irot` and `imir` properties, which take precedence (see
+ * `Encoded.containerOrientation`).
  */
 export const orientation = (self: Exif): Option.Option<Orientation> =>
   Option.filter(number(self, "ifd0", Tag.Orientation), isOrientation);

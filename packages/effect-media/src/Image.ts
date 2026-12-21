@@ -32,20 +32,6 @@ export interface Decoded {
   readonly orientation: Exif.Orientation;
 }
 
-// HEIF and AVIF carry orientation in the container (`irot`, `imir`), which the
-// decoders apply; their EXIF orientation is informative only.
-const orientationOf = (encoded: Encoded.EncodedImage): Exif.Orientation =>
-  Option.match(Encoded.format(encoded), {
-    onNone: () => 1,
-    onSome: (format) =>
-      format === "avif" || format === "heif"
-        ? 1
-        : Option.getOrElse(
-            Option.flatMap(Exif.read(encoded.bytes), Exif.orientation),
-            (): Exif.Orientation => 1,
-          ),
-  });
-
 /**
  * Identifies the format of some bytes and decodes them. Fails with
  * `ResourceLimitExceeded` when the image holds more pixels than the current
@@ -59,7 +45,7 @@ export const decode = (bytes: Uint8Array): Effect.Effect<Decoded, ImageError, Im
     yield* checkDeclaredSize(backend.name, encoded);
     const raster = yield* backend.decode(encoded);
     yield* Limits.ensurePixels(raster, { backend: backend.name, mediaType: encoded.mediaType });
-    return { raster, orientation: orientationOf(encoded) };
+    return { raster, orientation: Encoded.orientation(encoded) };
   });
 
 /**

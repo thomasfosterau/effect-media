@@ -54,6 +54,8 @@ const assertNear = (
     `${what}: ${actual.join(",")} is not within ${tolerance} of ${expected.join(",")}`,
   );
 
+const text = (size: Geometry.Size): string => `${size.width}x${size.height}`;
+
 const unwrap = <A, E>(result: Result.Result<A, E>): A =>
   Result.match(result, { onFailure: (e) => assert.fail(String(e)), onSuccess: (a) => a });
 
@@ -147,17 +149,51 @@ export const suite = (
           ),
         );
 
-        it.effect("reads the size from the header without decoding", () =>
+        it.effect("returns AVIF pixels upright, with the container's rotation applied", () =>
+          each([1, 2, 3, 4, 5, 6, 7, 8], (orientation) =>
+            Effect.gen(function* () {
+              const what = `orientation ${orientation}`;
+              const decoded = yield* Image.decode(fixture(`orientation-${orientation}.avif`));
+              assert.strictEqual(decoded.orientation, 1, what);
+              const { raster } = decoded;
+              assert.strictEqual(`${raster.width}x${raster.height}`, "64x32", what);
+              assertNear(pixelAt(raster, 8, 8), red, 24, `${what} top left`);
+              assertNear(pixelAt(raster, 56, 8), green, 24, `${what} top right`);
+              assertNear(pixelAt(raster, 8, 24), blue, 24, `${what} bottom left`);
+              assertNear(pixelAt(raster, 56, 24), white, 24, `${what} bottom right`);
+            }),
+          ),
+        );
+
+        it.effect("reads the decoded and displayed sizes from the header without decoding", () =>
           each(
-            ["photo.jpg", "orientation-6.jpg", "small.png", "small.webp", "small.avif"],
+            [
+              "photo.jpg",
+              "orientation-6.jpg",
+              "orientation-6.avif",
+              "orientation-7.avif",
+              "small.png",
+              "small.webp",
+              "small.avif",
+            ],
             (file) =>
               Effect.gen(function* () {
                 const encoded = yield* Encoded.fromBytes(fixture(file));
-                const { raster } = yield* Image.decode(fixture(file));
+                const { raster, orientation } = yield* Image.decode(fixture(file));
+                const upright = yield* Image.transform(
+                  raster,
+                  [Transform.autoOrient()],
+                  orientation,
+                );
                 assert.deepStrictEqual(
-                  Option.map(Encoded.dimensions(encoded), (size) => `${size.width}x${size.height}`),
-                  Option.some(`${raster.width}x${raster.height}`),
-                  file,
+                  Option.map(Encoded.dimensions(encoded), text),
+                  Option.some(text(Raster.size(raster))),
+                  `${file} decoded`,
+                );
+                assert.deepStrictEqual(
+                  Option.map(Encoded.displayedSize(encoded), text),
+                  Option.some(text(Raster.size(upright))),
+                  `${file} displayed`,
                 );
               }),
           ),
