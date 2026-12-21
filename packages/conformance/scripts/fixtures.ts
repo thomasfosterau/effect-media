@@ -45,7 +45,8 @@ await writeFile(
 );
 
 // Orientation fixtures: upright, the quadrants are red, green / blue, white.
-// Each file stores the pixels that its EXIF orientation turns upright.
+// Each file stores the pixels that its orientation turns upright: EXIF in the
+// JPEGs, the container's rotation and mirroring in the AVIFs.
 const upright = Buffer.from(
   Array.from({ length: 32 * 64 }, (_, i) => {
     const x = i % 64;
@@ -85,4 +86,10 @@ for (const [orientation, ops] of toStored) {
     .jpeg({ quality: 95 })
     .toBuffer();
   await writeFile(out(`orientation-${orientation}.jpg`), jpeg);
+  // libheif records the orientation in the container, as `irot` and `imir`.
+  const avif = await raw(image.data, image.width, image.height)
+    .withMetadata({ orientation })
+    .avif({ lossless: true })
+    .toBuffer();
+  await writeFile(out(`orientation-${orientation}.avif`), avif);
 }
