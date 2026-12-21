@@ -48,7 +48,10 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
             git commit -m "Version Packages"
-            git push --force-with-lease=changeset-release/main --force-if-includes origin HEAD:changeset-release/main
+            # The checkout has no tracking ref for the release branch, so lease on
+            # the remote's current head (empty when the branch doesn't exist yet).
+            lease=$(git ls-remote origin refs/heads/changeset-release/main | cut -f1)
+            git push --force-with-lease="refs/heads/changeset-release/main:$lease" origin HEAD:refs/heads/changeset-release/main
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Pushed changeset-release/main; publish runs after that PR merges."
           else
