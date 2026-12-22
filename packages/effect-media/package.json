@@ -82,6 +82,11 @@
       "types": "./dist/Raster.d.ts",
       "default": "./dist/Raster.js"
     },
+    "./ThumbHash": {
+      "effect-media-source": "./src/ThumbHash.ts",
+      "types": "./dist/ThumbHash.d.ts",
+      "default": "./dist/ThumbHash.js"
+    },
     "./Transform": {
       "effect-media-source": "./src/Transform.ts",
       "types": "./dist/Transform.d.ts",

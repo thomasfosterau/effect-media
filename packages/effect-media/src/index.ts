@@ -28,5 +28,8 @@ export * as MediaType from "./MediaType.ts";
 /** Decoded pixel buffers and portable pixel operations. */
 export * as Raster from "./Raster.ts";
 
+/** ThumbHash image placeholders: about 25 bytes for a blurred preview. */
+export * as ThumbHash from "./ThumbHash.ts";
+
 /** Image transforms as data, and planning them into primitives. */
 export * as Transform from "./Transform.ts";

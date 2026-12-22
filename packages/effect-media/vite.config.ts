@@ -16,6 +16,7 @@ export default defineConfig({
       MediaError: "src/MediaError.ts",
       MediaType: "src/MediaType.ts",
       Raster: "src/Raster.ts",
+      ThumbHash: "src/ThumbHash.ts",
       Transform: "src/Transform.ts",
     },
     platform: "neutral",
