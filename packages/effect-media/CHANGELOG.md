@@ -1,5 +1,22 @@
 # @thomasfosterau/effect-media
 
+## 0.2.0
+
+### Minor Changes
+
+- [#95](https://github.com/thomasfosterau/effect-media/pull/95) [`ba5ee25`](https://github.com/thomasfosterau/effect-media/commit/ba5ee2583d336993ec230cfe78c00ac1aaec33b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - AVIF and HEIF rotation and mirroring recorded in the container (`irot`, `imir`) are now read and applied everywhere:
+
+  - `Encoded.dimensions` gives an AVIF or HEIF file's size with its container rotation applied, the size every backend decodes it to. It used to give the stored size, with the sides swapped for a quarter turn.
+  - `Encoded.displayedSize` gives any image's size once turned upright, EXIF orientation included, without decoding it.
+  - `Encoded.orientation` gives the EXIF orientation that `Transform.autoOrient` applies (1 for AVIF and HEIF), and `Encoded.containerOrientation` the container's rotation and mirroring as an EXIF orientation.
+  - The WebAssembly backend now returns a rotated or mirrored AVIF upright, as the sharp backend does.
+
+- [#100](https://github.com/thomasfosterau/effect-media/pull/100) [`11cef3a`](https://github.com/thomasfosterau/effect-media/commit/11cef3ab1f5c5ba0fce2c7ae07d63f625e5e4b50) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Add `ThumbHash`: encode an image to a placeholder of about 25 bytes, and read its pixels, a data URL, its average colour and its aspect ratio back.
+
+### Patch Changes
+
+- [#98](https://github.com/thomasfosterau/effect-media/pull/98) [`0fa8f2c`](https://github.com/thomasfosterau/effect-media/commit/0fa8f2cca144abd37f35b0754691838e6c1d8863) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Image.variants` applies the configured `Limits` when it plans, as `Image.process` does.
+
 ## 0.1.0
 
 ### Minor Changes
