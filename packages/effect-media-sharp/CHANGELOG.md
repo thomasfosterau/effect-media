@@ -1,5 +1,12 @@
 # @thomasfosterau/effect-media-sharp
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [[`ba5ee25`](https://github.com/thomasfosterau/effect-media/commit/ba5ee2583d336993ec230cfe78c00ac1aaec33b7), [`11cef3a`](https://github.com/thomasfosterau/effect-media/commit/11cef3ab1f5c5ba0fce2c7ae07d63f625e5e4b50), [`0fa8f2c`](https://github.com/thomasfosterau/effect-media/commit/0fa8f2cca144abd37f35b0754691838e6c1d8863)]:
+  - @thomasfosterau/effect-media@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
