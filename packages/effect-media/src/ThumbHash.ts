@@ -14,7 +14,7 @@ import * as Color from "./Color.ts";
 import * as Kernels from "./internal/kernels.ts";
 import * as Png from "./internal/png.ts";
 import { DecodeError } from "./MediaError.ts";
-import * as Raster from "./Raster.ts";
+import { make as makeRaster, type RasterImage } from "./Raster.ts";
 
 // The algorithm takes an image of at most 100x100 pixels.
 const maxSide = 100;
@@ -29,7 +29,7 @@ const fail = (reason: string): Result.Result<never, DecodeError> =>
  * first, keeping their proportions, by averaging the pixels that fall into
  * each smaller one.
  */
-export const encode = (raster: Raster.RasterImage): Uint8Array => {
+export const encode = (raster: RasterImage): Uint8Array => {
   const { width, height, data } = raster;
   if (width <= maxSide && height <= maxSide) {
     return Kernels.thumbHashEncode(data, width, height);
@@ -53,11 +53,11 @@ const fullHash = (hash: Uint8Array): Result.Result<Uint8Array, DecodeError> =>
       );
 
 /** Decodes a hash to a small raster (at most 32x32) of the placeholder image. */
-export const decode = (hash: Uint8Array): Result.Result<Raster.RasterImage, DecodeError> =>
+export const decode = (hash: Uint8Array): Result.Result<RasterImage, DecodeError> =>
   Result.flatMap(fullHash(hash), (valid) => {
     const { width, height, data } = Kernels.thumbHashDecode(valid);
     return Result.mapError(
-      Raster.make(width, height, data, backend),
+      makeRaster(width, height, data, backend),
       () => new DecodeError({ backend, reason: "hash decodes to an invalid image size" }),
     );
   });

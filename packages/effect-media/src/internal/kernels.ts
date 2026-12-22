@@ -301,8 +301,11 @@ export const thumbHashSize = (hash: Uint8Array): number => {
 /** The approximate aspect ratio (width / height) as stored in the header. */
 export const thumbHashAspectRatio = (hash: Uint8Array): number => thumbHashHeader(hash).ratio;
 
+/** An `[r, g, b, a]` colour with channels in `[0, 1]`. */
+type Rgba01 = readonly [number, number, number, number];
+
 /** The average colour as `[r, g, b, a]` in `[0, 1]`, clamped to gamut. */
-export const thumbHashAverage = (hash: Uint8Array): readonly [number, number, number, number] => {
+export const thumbHashAverage = (hash: Uint8Array): Rgba01 => {
   const { lDc, pDc, qDc, hasAlpha, aDc } = thumbHashHeader(hash);
   const b = lDc - (2 / 3) * pDc;
   const r = (3 * lDc - b + qDc) / 2;
@@ -311,8 +314,11 @@ export const thumbHashAverage = (hash: Uint8Array): readonly [number, number, nu
   return [clamp(r), clamp(g), clamp(b), hasAlpha ? aDc : 1];
 };
 
+/** An `[r, g, b, a]` colour in 0..255 units. */
+type Rgba255 = [number, number, number, number];
+
 // The alpha-weighted average colour: RGB divided by the total alpha, in 0..255 units.
-const averageRgba = (data: Uint8Array, pixels: number): [number, number, number, number] => {
+const averageRgba = (data: Uint8Array, pixels: number): Rgba255 => {
   let r = 0;
   let g = 0;
   let b = 0;
@@ -327,6 +333,14 @@ const averageRgba = (data: Uint8Array, pixels: number): [number, number, number,
   return a > 0 ? [r / a, g / a, b / a, a] : [r, g, b, a];
 };
 
+/** An image's LPQA channels: luminance, yellow-blue, red-green, alpha. */
+interface Lpqa {
+  readonly l: Array<number>;
+  readonly p: Array<number>;
+  readonly q: Array<number>;
+  readonly a: Array<number>;
+}
+
 // Each pixel composited atop the average colour, converted to LPQA channels.
 const toLpqa = (
   data: Uint8Array,
@@ -335,7 +349,7 @@ const toLpqa = (
   avgR: number,
   avgG: number,
   avgB: number,
-): { l: Array<number>; p: Array<number>; q: Array<number>; a: Array<number> } => {
+): Lpqa => {
   const pixels = width * height;
   const l: Array<number> = [];
   const p: Array<number> = [];

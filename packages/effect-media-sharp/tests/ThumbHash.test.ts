@@ -2,9 +2,9 @@ import { assert, describe, layer } from "@effect/vitest";
 import * as Image from "@thomasfosterau/effect-media/Image";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import * as ThumbHash from "@thomasfosterau/effect-media/ThumbHash";
+import * as Array from "effect/Array";
 import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import * as SharpBackend from "../src/SharpBackend.ts";
 
 // The core has no PNG decoder, so the data URL check lives here: sharp reads
@@ -13,17 +13,16 @@ describe("ThumbHash", () => {
   layer(SharpBackend.layer)((it) => {
     it.effect("toDataUrl decodes to the same pixels as ThumbHash.decode", () =>
       Effect.gen(function* () {
-        const data = new Uint8Array(16 * 12 * 4);
-        for (let y = 0; y < 12; y++) {
-          for (let x = 0; x < 16; x++) {
-            const i = (y * 16 + x) * 4;
-            data[i] = Math.round((x / 15) * 255);
-            data[i + 1] = Math.round((y / 11) * 255);
-            data[i + 2] = 128;
-            data[i + 3] = 255;
-          }
-        }
-        const raster = yield* Effect.fromResult(Raster.make(16, 12, data));
+        const w = 16;
+        const h = 12;
+        const data = Uint8Array.from(
+          Array.makeBy(w * h * 4, (i) => {
+            const x = (i >> 2) % w;
+            const y = Math.floor(i / (4 * w));
+            return [Math.round((x / 15) * 255), Math.round((y / 11) * 255), 128, 255][i % 4] ?? 0;
+          }),
+        );
+        const raster = yield* Effect.fromResult(Raster.make(w, h, data));
         const hash = ThumbHash.encode(raster);
         const url = yield* Effect.fromResult(ThumbHash.toDataUrl(hash));
         const prefix = "data:image/png;base64,";
@@ -37,7 +36,6 @@ describe("ThumbHash", () => {
           globalThis.Array.from(fromPng.raster.data),
           globalThis.Array.from(direct.data),
         );
-        assert.isTrue(Result.isSuccess(ThumbHash.decode(hash)));
       }),
     );
   });

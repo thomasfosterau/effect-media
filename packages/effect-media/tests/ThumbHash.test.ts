@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -6,14 +7,6 @@ import * as Color from "../src/Color.ts";
 import { DecodeError } from "../src/MediaError.ts";
 import * as Raster from "../src/Raster.ts";
 import * as ThumbHash from "../src/ThumbHash.ts";
-
-// The four functions that read a hash all have the same shape.
-const readers: ReadonlyArray<(hash: Uint8Array) => Result.Result<unknown, DecodeError>> = [
-  ThumbHash.decode,
-  ThumbHash.toDataUrl,
-  ThumbHash.averageColor,
-  ThumbHash.aspectRatio,
-];
 
 // Expected values were generated with the reference implementation,
 // `thumbhash` 0.1.1 on npm (evanw/thumbhash), from the same images built below.
@@ -24,74 +17,38 @@ const unwrap = <A>(result: Result.Result<A, { readonly message: string }>): A =>
 const raster = (width: number, height: number, data: Uint8Array): Raster.RasterImage =>
   unwrap(Raster.make(width, height, data));
 
+// Builds an image from a per-pixel colour function.
+const image = (
+  width: number,
+  height: number,
+  f: (x: number, y: number) => readonly [number, number, number, number],
+): Raster.RasterImage =>
+  raster(
+    width,
+    height,
+    Uint8Array.from(
+      Array.makeBy(
+        width * height * 4,
+        (i) => f((i >> 2) % width, Math.floor(i / (4 * width)))[i % 4] ?? 0,
+      ),
+    ),
+  );
+
 // 16x12 gradient: r follows x, g follows y, b constant, opaque.
-const gradient = (): Raster.RasterImage => {
-  const w = 16;
-  const h = 12;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      data[i] = Math.round((x / (w - 1)) * 255);
-      data[i + 1] = Math.round((y / (h - 1)) * 255);
-      data[i + 2] = 128;
-      data[i + 3] = 255;
-    }
-  }
-  return raster(w, h, data);
-};
+const gradient = (): Raster.RasterImage =>
+  image(16, 12, (x, y) => [Math.round((x / 15) * 255), Math.round((y / 11) * 255), 128, 255]);
 
 // 8x8 solid colour.
 const solid = (): Raster.RasterImage => unwrap(Raster.fill(8, 8, Color.rgb8(200, 30, 90)));
 
 // 10x10, left half opaque red, right half fully transparent.
-const transparent = (): Raster.RasterImage => {
-  const w = 10;
-  const h = 10;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      data[i] = 255;
-      data[i + 3] = x < w / 2 ? 255 : 0;
-    }
-  }
-  return raster(w, h, data);
-};
+const transparent = (): Raster.RasterImage => image(10, 10, (x) => [255, 0, 0, x < 5 ? 255 : 0]);
 
 // 64x8 wide.
-const wide = (): Raster.RasterImage => {
-  const w = 64;
-  const h = 8;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      data[i] = (x * 4) % 256;
-      data[i + 1] = y * 30;
-      data[i + 2] = 200;
-      data[i + 3] = 255;
-    }
-  }
-  return raster(w, h, data);
-};
+const wide = (): Raster.RasterImage => image(64, 8, (x, y) => [(x * 4) % 256, y * 30, 200, 255]);
 
 // 8x64 tall.
-const tall = (): Raster.RasterImage => {
-  const w = 8;
-  const h = 64;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      data[i] = (y * 4) % 256;
-      data[i + 1] = x * 30;
-      data[i + 2] = 60;
-      data[i + 3] = 255;
-    }
-  }
-  return raster(w, h, data);
-};
+const tall = (): Raster.RasterImage => image(8, 64, (x, y) => [(y * 4) % 256, x * 30, 60, 255]);
 
 // A single pixel.
 const pixel = (): Raster.RasterImage => raster(1, 1, Uint8Array.from([12, 34, 56, 255]));
@@ -248,59 +205,74 @@ const referencePixels: ReadonlyArray<ReadonlyArray<readonly [number, number, num
   ],
 ];
 
-describe("ThumbHash", () => {
-  it("encodes to the same hashes as the reference implementation", () => {
-    for (const reference of references) {
-      const hash = ThumbHash.encode(reference.make());
-      assert.instanceOf(hash, Uint8Array);
-      assert.deepStrictEqual(globalThis.Array.from(hash), reference.hash);
+// The four functions that read a hash all have the same shape.
+const readers: ReadonlyArray<(hash: Uint8Array) => Result.Result<unknown, DecodeError>> = [
+  ThumbHash.decode,
+  ThumbHash.toDataUrl,
+  ThumbHash.averageColor,
+  ThumbHash.aspectRatio,
+];
+
+// Every read of a bad hash is a failure or a valid result, never a throw.
+const checkReads = (hash: Uint8Array): void =>
+  Array.forEach(readers, (read) => {
+    const result = read(hash);
+    assert.isTrue(Result.isSuccess(result) || Result.isFailure(result));
+    if (Result.isFailure(result)) {
+      assert.strictEqual(result.failure.backend, "thumbhash");
     }
   });
 
+describe("ThumbHash", () => {
+  it("encodes to the same hashes as the reference implementation", () => {
+    Array.forEach(references, (reference) => {
+      const hash = ThumbHash.encode(reference.make());
+      assert.instanceOf(hash, Uint8Array);
+      assert.deepStrictEqual(globalThis.Array.from(hash), reference.hash);
+    });
+  });
+
   it("decodes to the same pixels as the reference implementation", () => {
-    references.forEach((reference, index) => {
-      const hash = Uint8Array.from(reference.hash);
-      const image = unwrap(ThumbHash.decode(hash));
-      assert.strictEqual(image.width, reference.decoded.w);
-      assert.strictEqual(image.height, reference.decoded.h);
+    Array.forEach(references, (reference, index) => {
+      const decoded = unwrap(ThumbHash.decode(Uint8Array.from(reference.hash)));
+      assert.strictEqual(decoded.width, reference.decoded.w);
+      assert.strictEqual(decoded.height, reference.decoded.h);
       const expected = referencePixels[index] ?? [];
-      reference.decoded.pixels.forEach(([x, y], pixelIndex) => {
-        assert.deepStrictEqual(Raster.pixel(image, x, y), Option.some(expected[pixelIndex] ?? []));
+      Array.forEach(reference.decoded.pixels, ([x, y], pixelIndex) => {
+        assert.deepStrictEqual(
+          Raster.pixel(decoded, x, y),
+          Option.some(expected[pixelIndex] ?? []),
+        );
       });
     });
   });
 
   it("reads the same average colours as the reference implementation", () => {
-    for (const reference of references) {
+    Array.forEach(references, (reference) => {
       const color = unwrap(ThumbHash.averageColor(Uint8Array.from(reference.hash)));
       const [r, g, b, a] = reference.average;
       assert.closeTo(color.coords[0], r, 1e-9);
       assert.closeTo(color.coords[1], g, 1e-9);
       assert.closeTo(color.coords[2], b, 1e-9);
       assert.closeTo(color.alpha, a, 1e-9);
-    }
+    });
   });
 
   it("reads the same aspect ratios as the reference implementation", () => {
-    for (const reference of references) {
+    Array.forEach(references, (reference) => {
       assert.strictEqual(
         unwrap(ThumbHash.aspectRatio(Uint8Array.from(reference.hash))),
         reference.ratio,
       );
-    }
+    });
   });
 
   it("encodes a raster above 100x100, keeping an aspect ratio close to the original's", () => {
     const w = 250;
     const h = 100;
-    const data = new Uint8Array(w * h * 4);
-    for (let i = 0; i < w * h; i++) {
-      data[i * 4] = (i * 7) % 256;
-      data[i * 4 + 1] = (i * 13) % 256;
-      data[i * 4 + 2] = (i * 29) % 256;
-      data[i * 4 + 3] = 255;
-    }
-    const hash = ThumbHash.encode(raster(w, h, data));
+    const hash = ThumbHash.encode(
+      image(w, h, (x, y) => [(x * 7 + y) % 256, (x + y * 13) % 256, (x + y * 29) % 256, 255]),
+    );
     const ratio = unwrap(ThumbHash.aspectRatio(hash));
     assert.closeTo(ratio, w / h, 0.5);
     // The scaled hash decodes like any other.
@@ -308,36 +280,29 @@ describe("ThumbHash", () => {
   });
 
   it("scales an extreme aspect ratio down to a one-pixel side without failing", () => {
-    const data = new Uint8Array(10_000 * 2 * 4).fill(255);
-    const hash = ThumbHash.encode(raster(10_000, 2, data));
+    const hash = ThumbHash.encode(raster(10_000, 2, new Uint8Array(10_000 * 2 * 4).fill(255)));
     const ratio = unwrap(ThumbHash.aspectRatio(hash));
     assert.isTrue(Number.isFinite(ratio) && ratio > 0);
   });
 
   it("fails, and never throws, for an empty hash or one cut short at every length", () => {
-    for (const reference of references) {
+    Array.forEach(references, (reference) => {
       const hash = Uint8Array.from(reference.hash);
-      for (let length = 0; length < hash.length; length++) {
-        const cut = hash.subarray(0, length);
-        assert.doesNotThrow(() => {
-          for (const read of readers) {
-            const result = read(cut);
-            assert.isTrue(Result.isSuccess(result) || Result.isFailure(result));
-            if (Result.isFailure(result)) {
-              assert.strictEqual(result.failure.backend, "thumbhash");
-            }
-          }
-        });
-      }
-    }
-    for (const read of readers) {
+      assert.doesNotThrow(() =>
+        Array.forEach(Array.range(0, hash.length - 1), (length) =>
+          checkReads(hash.subarray(0, length)),
+        ),
+      );
+    });
+    assert.doesNotThrow(() => checkReads(new Uint8Array(0)));
+    Array.forEach(readers, (read) => {
       const result = read(new Uint8Array(0));
       assert.isTrue(Result.isFailure(result));
       if (Result.isFailure(result)) {
         assert.strictEqual(result.failure._tag, "DecodeError");
         assert.strictEqual(result.failure.backend, "thumbhash");
       }
-    }
+    });
   });
 
   it("toDataUrl returns a PNG data URL whose bytes are the decoded pixels as PNG", () => {
