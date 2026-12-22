@@ -9,8 +9,10 @@ import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import { readFile } from "node:fs/promises";
 import * as WasmBackend from "./WasmBackend.ts";
+import * as WasmSvg from "./WasmSvg.ts";
 
-const compileFile = async (specifier: string): Promise<WebAssembly.Module> =>
+/** Compiles a `.wasm` file from an installed package, named by its specifier. */
+export const compileFile = async (specifier: string): Promise<WebAssembly.Module> =>
   WebAssembly.compile(await readFile(new URL(import.meta.resolve(specifier))));
 
 const compile = (
@@ -36,3 +38,9 @@ export const layerEager: Layer.Layer<ImageBackend, MediaError.BackendUnavailable
   WasmBackend.layerWithModules((codec) => compileFile(WasmBackend.moduleFiles[codec]), {
     eager: true,
   });
+
+/** The SVG renderer, with resvg read from `node_modules` and compiled on first use. */
+export const svgLayer = (
+  options?: WasmSvg.Options,
+): Layer.Layer<WasmSvg.SvgRenderer, MediaError.BackendUnavailable> =>
+  WasmSvg.layer(async () => compileFile(WasmSvg.moduleFile), options);

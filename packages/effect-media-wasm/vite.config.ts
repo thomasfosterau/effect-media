@@ -6,6 +6,7 @@ export default defineConfig({
       index: "src/index.ts",
       WasmBackend: "src/WasmBackend.ts",
       WasmNode: "src/WasmNode.ts",
+      WasmSvg: "src/WasmSvg.ts",
     },
     platform: "neutral",
     unbundle: true,

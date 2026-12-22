@@ -54,6 +54,22 @@ export const make = (
     ? Result.succeed(new Pixels({ width, height, data }))
     : Result.fail(new InvalidDimensions({ backend, width, height }));
 
+/**
+ * {@link make} for premultiplied pixels, as some renderers produce them: each
+ * colour is divided by its alpha, in place, to give the straight alpha a raster
+ * holds. The raster takes ownership of `data`, as with {@link make}.
+ */
+export const fromPremultiplied = (
+  width: number,
+  height: number,
+  data: Uint8Array,
+  backend = "core",
+): Result.Result<RasterImage, InvalidDimensions> =>
+  Result.map(make(width, height, data, backend), (raster) => {
+    Kernels.unpremultiply(raster.data);
+    return raster;
+  });
+
 /** A raster of one colour. */
 export const fill = (
   width: number,

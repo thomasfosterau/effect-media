@@ -29,6 +29,20 @@ const same = (a: Raster.RasterImage, b: Raster.RasterImage) => {
 };
 
 describe("Raster", () => {
+  it("fromPremultiplied divides colour by alpha, leaving opaque and clear pixels as they are", () => {
+    const raster = unwrap(
+      Raster.fromPremultiplied(
+        4,
+        1,
+        Uint8Array.of(10, 20, 30, 255, 0, 0, 0, 0, 64, 32, 0, 128, 2, 1, 0, 3),
+      ),
+    );
+    assert.deepStrictEqual(
+      globalThis.Array.from(raster.data),
+      [10, 20, 30, 255, 0, 0, 0, 0, 128, 64, 0, 128, 170, 85, 0, 3],
+    );
+  });
+
   it("make rejects a buffer of the wrong length and zero sizes", () => {
     assert.isTrue(Result.isFailure(Raster.make(2, 2, new Uint8Array(15))));
     assert.isTrue(Result.isFailure(Raster.make(0, 2, new Uint8Array(0))));
