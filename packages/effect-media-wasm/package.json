@@ -39,7 +39,11 @@
       "types": "./dist/WasmNode.d.ts",
       "default": "./dist/WasmNode.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./WasmSvg": {
+      "types": "./dist/WasmSvg.d.ts",
+      "default": "./dist/WasmSvg.js"
+    }
   },
   "publishConfig": {
     "access": "public"
@@ -53,7 +57,8 @@
     "@jsquash/jpeg": "catalog:",
     "@jsquash/png": "catalog:",
     "@jsquash/resize": "catalog:",
-    "@jsquash/webp": "catalog:"
+    "@jsquash/webp": "catalog:",
+    "@resvg/resvg-wasm": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

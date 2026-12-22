@@ -581,3 +581,16 @@ export const thumbHashDecode = (hash: Uint8Array): ThumbHashImage => {
   }
   return { width: w, height: h, data };
 };
+
+// Premultiplied RGBA to straight alpha, in place.
+export const unpremultiply = (data: Uint8Array): Uint8Array => {
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3] ?? 0;
+    if (alpha !== 0 && alpha !== 255) {
+      for (let c = i; c < i + 3; c++) {
+        data[c] = Math.min(255, Math.round(((data[c] ?? 0) * 255) / alpha));
+      }
+    }
+  }
+  return data;
+};

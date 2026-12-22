@@ -3,3 +3,4 @@
  * the `WasmNode` subpath instead.
  */
 export * as WasmBackend from "./WasmBackend.ts";
+export * as WasmSvg from "./WasmSvg.ts";
