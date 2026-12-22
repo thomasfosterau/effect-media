@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 30
     environment: release
     permissions:
+      actions: write
       contents: write
       pull-requests: write
       id-token: write
@@ -52,6 +53,9 @@ jobs:
             # the remote's current head (empty when the branch doesn't exist yet).
             lease=$(git ls-remote origin refs/heads/changeset-release/main | cut -f1)
             git push --force-with-lease="refs/heads/changeset-release/main:$lease" origin HEAD:refs/heads/changeset-release/main
+            # A push with GITHUB_TOKEN starts no workflows, so start CI on the
+            # version commit by hand; the Version Packages PR needs its checks.
+            gh workflow run ci.yml --ref changeset-release/main
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Pushed changeset-release/main; publish runs after that PR merges."
           else
