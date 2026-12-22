@@ -28,6 +28,15 @@ const thumbnail = (photo: Uint8Array) =>
 
 The core also handles metadata without decoding pixels: it reads and writes EXIF (`Exif.read`, `write`, `set`), and for XMP it only edits or removes what is already there. `Exif.strip` / `stripLocation` remove all metadata, or only the location, before an image is published.
 
+For a blurred preview before the real image loads, `ThumbHash` encodes an image to a placeholder of about 25 bytes — and reads its pixels, a PNG data URL, its average colour and its aspect ratio back:
+
+```ts
+import { Raster, ThumbHash } from "@thomasfosterau/effect-media";
+
+const hash = ThumbHash.encode(raster); // Uint8Array, about 25 bytes
+const placeholder = ThumbHash.toDataUrl(hash); // data:image/png;base64,…
+```
+
 A browser backend, vector graphics and drawing come next. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) to contribute; agents also read [AGENTS.md](AGENTS.md).
 
 ## License
