@@ -31,7 +31,7 @@ catalog:
   # Equal to the vitest that vite-plus bundles.
   "@vitest/coverage-istanbul": 5.1.2
   effect: 4.2.1
-  fallow: 3.58.0
+  fallow: 3.59.1
   sharp: ^0.35.6
   typescript: 7.0.2
   vite-plus: 1.10.0
