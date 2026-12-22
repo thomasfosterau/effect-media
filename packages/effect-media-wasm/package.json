@@ -1,6 +1,6 @@
 {
   "name": "@thomasfosterau/effect-media-wasm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "WebAssembly image codecs (jSquash) as an effect-media backend, for every runtime.",
   "keywords": [
     "effect",
