@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["vite.config.ts"],
+  "include": ["alchemy.run.ts", "vite.config.ts"],
   "compilerOptions": { "types": ["node"] }
 }

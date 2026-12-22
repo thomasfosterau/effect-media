@@ -149,3 +149,6 @@ vite.config.ts.timestamp-*
 .turbo
 .claude/worktrees/
 .vitest/
+
+# Alchemy's local cache (alchemy.run.ts).
+.alchemy/
