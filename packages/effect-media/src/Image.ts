@@ -123,11 +123,12 @@ export const variants = <
   Effect.gen(function* () {
     const { raster, orientation } = yield* decode(bytes);
     const backend = yield* ImageBackend;
+    const limits = yield* Limits.Limits;
     // Planning is pure, so every pipeline is checked before any pixels move.
     const plans = yield* Effect.forEach(
       list,
       (variant) =>
-        Effect.fromResult(Transform.plan(raster, variant.pipeline, orientation)).pipe(
+        Effect.fromResult(Transform.plan(raster, variant.pipeline, orientation, limits)).pipe(
           Effect.map(({ operations }) => ({ variant, operations })),
         ),
       { concurrency: 1 },

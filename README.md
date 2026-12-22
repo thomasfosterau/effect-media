@@ -3,7 +3,7 @@
 An experimental library for working with images, audio and video with [Effect](https://effect.website).
 
 > [!CAUTION]
-> Experimental and pre-1.0, largely written with Claude Code. Nothing is published yet, and the API will change.
+> Experimental and pre-1.0, largely written with Claude Code. The API will change. Version 0.1.0 of `effect-media`, `effect-media-sharp` and `effect-media-wasm` is on npm; `effect-media-cloudflare` is not published yet.
 
 It decodes, transforms and encodes images through interchangeable backends, which all pass the same [conformance suite](packages/conformance):
 
@@ -26,7 +26,7 @@ const thumbnail = (photo: Uint8Array) =>
   }).pipe(Effect.provide(SharpBackend.layer));
 ```
 
-The core also reads and writes metadata without decoding pixels: EXIF (`Exif.read`, `write`, `set`), XMP, and `Exif.strip` / `stripLocation` to remove it, or only the location, before an image is published.
+The core also handles metadata without decoding pixels: it reads and writes EXIF (`Exif.read`, `write`, `set`), and for XMP it only edits or removes what is already there. `Exif.strip` / `stripLocation` remove all metadata, or only the location, before an image is published.
 
 A browser backend, vector graphics and drawing come next. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) to contribute; agents also read [AGENTS.md](AGENTS.md).
 
