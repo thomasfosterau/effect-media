@@ -1,5 +1,11 @@
 # @thomasfosterau/effect-media
 
+## 0.3.0
+
+### Minor Changes
+
+- [#107](https://github.com/thomasfosterau/effect-media/pull/107) [`75d1fe6`](https://github.com/thomasfosterau/effect-media/commit/75d1fe6ac791da4d5caa2914e3072bec5565e8ec) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Render SVG to a raster with resvg: `WasmSvg.render`, `WasmSvg.layer` and `WasmNode.svgLayer` in `effect-media-wasm`, with caller-supplied fonts and no external fetches. The core adds `Raster.fromPremultiplied`.
+
 ## 0.2.0
 
 ### Minor Changes

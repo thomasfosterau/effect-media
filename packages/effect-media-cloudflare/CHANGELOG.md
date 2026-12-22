@@ -1,5 +1,12 @@
 # @thomasfosterau/effect-media-cloudflare
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [[`75d1fe6`](https://github.com/thomasfosterau/effect-media/commit/75d1fe6ac791da4d5caa2914e3072bec5565e8ec)]:
+  - @thomasfosterau/effect-media@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

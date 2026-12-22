@@ -1,6 +1,6 @@
 {
   "name": "@thomasfosterau/effect-media-sharp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The sharp (libvips) image backend for effect-media, for Node, Bun and Deno.",
   "keywords": [
     "effect",
