@@ -304,14 +304,15 @@ export const thumbHashAspectRatio = (hash: Uint8Array): number => thumbHashHeade
 /** An `[r, g, b, a]` colour with channels in `[0, 1]`. */
 type Rgba01 = readonly [number, number, number, number];
 
+const clamp01 = (c: number): number => Math.max(0, Math.min(1, c));
+
 /** The average colour as `[r, g, b, a]` in `[0, 1]`, clamped to gamut. */
 export const thumbHashAverage = (hash: Uint8Array): Rgba01 => {
   const { lDc, pDc, qDc, hasAlpha, aDc } = thumbHashHeader(hash);
   const b = lDc - (2 / 3) * pDc;
   const r = (3 * lDc - b + qDc) / 2;
   const g = r - qDc;
-  const clamp = (c: number): number => Math.max(0, Math.min(1, c));
-  return [clamp(r), clamp(g), clamp(b), hasAlpha ? aDc : 1];
+  return [clamp01(r), clamp01(g), clamp01(b), hasAlpha ? aDc : 1];
 };
 
 /** An `[r, g, b, a]` colour in 0..255 units. */
