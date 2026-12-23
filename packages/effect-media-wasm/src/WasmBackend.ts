@@ -18,6 +18,7 @@ import {
   checkDeclaredSize,
   ImageBackend,
   quality,
+  effortOn,
   encodeWith,
   tryDecode,
   toSrgb,
@@ -25,6 +26,7 @@ import {
   unsupported,
   type EncodeOptions,
   type Encoders,
+  type EncoderSettings,
 } from "@thomasfosterau/effect-media/ImageBackend";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
@@ -147,23 +149,47 @@ const decoders: Decoders = {
   webp: (buffer) => decodeWebp(buffer).then(Option.some),
 };
 
+const settings: EncoderSettings = {
+  avif: ["effort", "chromaSubsampling"],
+  jpeg: ["progressive", "chromaSubsampling"],
+  webp: ["effort"],
+};
+
+// libavif's and MozJPEG's names for the ways of storing colour.
+const avifSubsample = { "4:2:0": 1, "4:4:4": 3 } as const;
+const jpegSubsample = { "4:2:0": 2, "4:4:4": 1 } as const;
+
 const encoders: Encoders<Raster.RasterImage> = {
   avif: async (image, options) =>
     new Uint8Array(
       await encodeAvif(toImageData(image), {
-        quality: quality(options),
+        quality: options.lossless === true ? 100 : quality(options),
         lossless: options.lossless ?? false,
+        // A speed, so the scale runs down.
+        speed: effortOn(options, { fastest: 10, slowest: 0, standard: 6 }),
+        subsample:
+          avifSubsample[
+            options.chromaSubsampling ?? (options.lossless === true ? "4:4:4" : "4:2:0")
+          ],
       }),
     ),
   jpeg: async (image, options) =>
-    new Uint8Array(await encodeJpeg(toImageData(image), { quality: quality(options) })),
+    new Uint8Array(
+      await encodeJpeg(toImageData(image), {
+        quality: quality(options),
+        progressive: options.progressive ?? true,
+        // Left to itself, MozJPEG picks by quality.
+        auto_subsample: options.chromaSubsampling === undefined,
+        chroma_subsample: jpegSubsample[options.chromaSubsampling ?? "4:2:0"],
+      }),
+    ),
   png: async (image) => new Uint8Array(await encodePng(toImageData(image))),
   webp: async (image, options) =>
     new Uint8Array(
-      await encodeWebp(
-        toImageData(image),
-        options.lossless === true ? { lossless: 1, exact: 1 } : { quality: quality(options) },
-      ),
+      await encodeWebp(toImageData(image), {
+        method: effortOn(options, { fastest: 0, slowest: 6, standard: 4 }),
+        ...(options.lossless === true ? { lossless: 1, exact: 1 } : { quality: quality(options) }),
+      }),
     ),
 };
 
@@ -262,7 +288,7 @@ const upright = (
 
 const encode = (ready: Ready) => (image: Raster.RasterImage, options: EncodeOptions) =>
   readyFor(ready, encoderCodec, options.format).pipe(
-    Effect.andThen(encodeWith(name, encoders, image, options)),
+    Effect.andThen(encodeWith(name, encoders, image, options, settings)),
   );
 
 // Squoosh's resampler, by index; nearest neighbour comes from the core.

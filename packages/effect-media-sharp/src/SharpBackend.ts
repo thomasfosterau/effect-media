@@ -5,11 +5,11 @@
  */
 import * as Color from "@thomasfosterau/effect-media/Color";
 import * as Encoded from "@thomasfosterau/effect-media/Encoded";
-import type * as Image from "@thomasfosterau/effect-media/Image";
+import * as Image from "@thomasfosterau/effect-media/Image";
 import {
   ImageBackend,
-  checkAnimation,
   quality,
+  effortOn,
   encodeWith,
   toSrgb,
   tryApply,
@@ -18,6 +18,8 @@ import {
   type DecodeOptions,
   type EncodeOptions,
   type Encoders,
+  type EncoderSettings,
+  type ThumbnailSize,
 } from "@thomasfosterau/effect-media/ImageBackend";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
@@ -31,11 +33,15 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import sharp, { type Color as SharpColor, type OutputInfo, type Sharp } from "sharp";
 
+export type { ThumbnailSize } from "@thomasfosterau/effect-media/ImageBackend";
+
 const name = "sharp";
 
 const decodable: ReadonlyArray<MediaType.ImageFormat> = [
   "avif",
   "gif",
+  // Only where libvips was built with an HEVC decoder; `tryRead` tells.
+  "heif",
   "jpeg",
   "png",
   "svg",
@@ -87,6 +93,23 @@ const background = (color: Color.Color): SharpColor => {
   return { r, g, b, alpha: a / 255 };
 };
 
+// libheif's error for a codec it was built without: an HEIC, usually, since
+// sharp's own binaries hold only an AV1 decoder.
+const MISSING_CODEC = /not been built in|unsupported codec/i;
+
+// Reads with sharp, telling a format this libvips lacks from a broken file.
+const tryRead = <A>(
+  image: Encoded.EncodedImage,
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, MediaError.DecodeError | MediaError.UnsupportedFormat> =>
+  tryDecode(name, image, run).pipe(
+    Effect.mapError((error) =>
+      image.mediaType === MediaType.imageFormatMediaType.heif && MISSING_CODEC.test(error.reason)
+        ? unsupported(name, image.mediaType, "decode")
+        : error,
+    ),
+  );
+
 const readable = (image: Encoded.EncodedImage) =>
   Effect.gen(function* () {
     const format = MediaType.toImageFormat(image.mediaType).pipe(
@@ -97,7 +120,7 @@ const readable = (image: Encoded.EncodedImage) =>
     }
     // Shrink-on-load reduces what is decoded, not what the header claims, so
     // every path checks the declared size first.
-    const metadata = yield* tryDecode(name, image, () =>
+    const metadata = yield* tryRead(image, () =>
       sharp(image.bytes, { limitInputPixels: false }).metadata(),
     );
     yield* Limits.ensurePixels(
@@ -131,7 +154,7 @@ const decode = (image: Encoded.EncodedImage) =>
   Effect.gen(function* () {
     const maxPixels = yield* readable(image);
     // No `.rotate()`: pixels come back as stored, and `Transform.autoOrient` turns them.
-    const decoded = yield* tryDecode(name, image, () =>
+    const decoded = yield* tryRead(image, () =>
       toRgba(sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })),
     );
     return yield* rasterOf(image, decoded);
@@ -142,23 +165,45 @@ const bytesOf = async (pipeline: Sharp): Promise<Uint8Array> => {
   return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
 };
 
+const settings: EncoderSettings = {
+  avif: ["effort", "chromaSubsampling"],
+  jpeg: ["progressive", "chromaSubsampling"],
+  webp: ["effort"],
+};
+
 const encoders: Encoders<Raster.RasterImage> = {
   avif: (image, options) =>
     bytesOf(
-      toSharp(image).avif({ quality: quality(options), lossless: options.lossless ?? false }),
+      toSharp(image).avif({
+        quality: quality(options),
+        lossless: options.lossless ?? false,
+        effort: effortOn(options, { fastest: 0, slowest: 9, standard: 4 }),
+        chromaSubsampling: options.chromaSubsampling ?? "4:4:4",
+      }),
     ),
   gif: (image) => bytesOf(toSharp(image).gif()),
-  jpeg: (image, options) => bytesOf(toSharp(image).jpeg({ quality: quality(options) })),
+  jpeg: (image, options) =>
+    bytesOf(
+      toSharp(image).jpeg({
+        quality: quality(options),
+        progressive: options.progressive ?? false,
+        chromaSubsampling: options.chromaSubsampling ?? "4:2:0",
+      }),
+    ),
   png: (image) => bytesOf(toSharp(image).png()),
   tiff: (image, options) => bytesOf(toSharp(image).tiff({ quality: quality(options) })),
   webp: (image, options) =>
     bytesOf(
-      toSharp(image).webp({ quality: quality(options), lossless: options.lossless ?? false }),
+      toSharp(image).webp({
+        quality: quality(options),
+        lossless: options.lossless ?? false,
+        effort: effortOn(options, { fastest: 0, slowest: 6, standard: 4 }),
+      }),
     ),
 };
 
 const encode = (image: Raster.RasterImage, options: EncodeOptions) =>
-  encodeWith(name, encoders, image, options);
+  encodeWith(name, encoders, image, options, settings);
 
 const apply = (
   image: Raster.RasterImage,
@@ -196,51 +241,11 @@ const apply = (
   });
 };
 
-/** The sharp backend. sharp loads its native addon when this module is imported. */
-export const layer: Layer.Layer<ImageBackend> = Layer.succeed(ImageBackend, {
-  name,
-  decode,
-  encode,
-  apply,
-});
-
-/** The box `thumbnail` fits an image inside. Without `height`, only the width is bounded. */
-export interface ThumbnailSize {
-  readonly width: number;
-  readonly height?: number;
-}
-
-const isEdge = (edge: number): boolean => Number.isInteger(edge) && edge > 0;
-
-/**
- * Decodes, turns upright and shrinks an image in one sharp pipeline, then
- * encodes it. libvips can then shrink while it decodes (a JPEG through DCT
- * scaling, for one), which is much faster for small outputs from large photos.
- * The image keeps its aspect ratio, fits inside the box and is never enlarged.
- *
- * Opt-in: the pixels differ slightly from `Image.process` with `autoOrient` and
- * `resize`, and from what other backends produce. The declared size is still
- * checked before anything is decoded, and an animated image is refused unless
- * `decodeOptions` ask for its first frame.
- */
-export const thumbnail = (
-  bytes: Uint8Array,
-  size: ThumbnailSize,
-  options: EncodeOptions,
-  decodeOptions?: DecodeOptions,
-): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
+// libvips shrinks while it decodes (a JPEG through DCT scaling, for one).
+const shrink = (image: Encoded.EncodedImage, size: ThumbnailSize, options: EncodeOptions) =>
   Effect.gen(function* () {
-    if (!isEdge(size.width) || (size.height !== undefined && !isEdge(size.height))) {
-      return yield* new MediaError.InvalidDimensions({
-        backend: name,
-        width: size.width,
-        height: size.height ?? size.width,
-      });
-    }
-    const image = yield* Encoded.fromBytes(bytes);
-    yield* checkAnimation(name, image, decodeOptions);
     const maxPixels = yield* readable(image);
-    const decoded = yield* tryDecode(name, image, () =>
+    const decoded = yield* tryRead(image, () =>
       toRgba(
         sharp(image.bytes, { failOn: "error", limitInputPixels: maxPixels })
           .rotate()
@@ -249,3 +254,24 @@ export const thumbnail = (
     );
     return yield* encode(yield* rasterOf(image, decoded), options);
   });
+
+const backend: ImageBackend["Service"] = { name, decode, encode, apply, thumbnail: shrink };
+
+/**
+ * The sharp backend. sharp loads its native addon when this module is imported.
+ * HEIC decodes only with a libvips that has an HEVC decoder, which sharp's
+ * prebuilt binaries leave out: install libvips with libheif and libde265 and
+ * build sharp against it. Otherwise it fails with `UnsupportedFormat`.
+ */
+export const layer: Layer.Layer<ImageBackend> = Layer.succeed(ImageBackend, backend);
+
+/** `Image.thumbnail` on this backend, for a caller with no `ImageBackend` in its context. */
+export const thumbnail = (
+  bytes: Uint8Array,
+  size: ThumbnailSize,
+  options: EncodeOptions,
+  decodeOptions?: DecodeOptions,
+): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
+  Image.thumbnail(bytes, size, options, decodeOptions).pipe(
+    Effect.provideService(ImageBackend, backend),
+  );

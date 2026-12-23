@@ -37,7 +37,7 @@ The core must run on every runtime (Node, Bun, Deno, browsers, Cloudflare Worker
 
 ### Backends
 
-A backend provides the `ImageBackend` service: `decode` (sRGB pixels as stored, without applying EXIF orientation; the first frame of an animation, which the core refuses unless asked), `encode`, and `apply` for each planned primitive (`Resample`, `Crop`, `Rotate`, `Flip`, `Pad`). The core plans every pipeline, so geometry is the same on every backend. Each backend runs the conformance suite in its tests (`suite(name, layer)`); the fixtures are regenerated with `vp run fixtures` in `packages/conformance`.
+A backend provides the `ImageBackend` service: `decode` (sRGB pixels as stored, without applying EXIF orientation; the first frame of an animation, which the core refuses unless asked), `encode`, and `apply` for each planned primitive (`Resample`, `Crop`, `Rotate`, `Flip`, `Pad`). It may also provide `thumbnail`, where its engine can shrink without decoding at full size, and lists the encoder settings it honours so that the core refuses the rest by name. The core plans every pipeline, so geometry is the same on every backend. Each backend runs the conformance suite in its tests (`suite(name, layer)`); the fixtures are regenerated with `vp run fixtures` in `packages/conformance`.
 
 ### Changesets
 

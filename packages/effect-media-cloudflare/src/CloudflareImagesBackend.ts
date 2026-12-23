@@ -5,10 +5,9 @@
  */
 import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Exif from "@thomasfosterau/effect-media/Exif";
-import type * as Image from "@thomasfosterau/effect-media/Image";
+import * as Image from "@thomasfosterau/effect-media/Image";
 import {
   ImageBackend,
-  checkAnimation,
   checkDeclaredSize,
   encodeWith,
   quality,
@@ -18,6 +17,7 @@ import {
   type DecodeOptions,
   type EncodeOptions,
   type Encoders,
+  type ThumbnailSize,
 } from "@thomasfosterau/effect-media/ImageBackend";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
@@ -31,6 +31,8 @@ import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Png from "./internal/png.ts";
+
+export type { ThumbnailSize } from "@thomasfosterau/effect-media/ImageBackend";
 
 const name = "cloudflare-images";
 
@@ -236,26 +238,6 @@ const applyWith =
       Pad: (pad) => exact(Raster.pad(image, pad, pad.background)),
     });
 
-/** The backend over a Worker's Images binding, such as `env.IMAGES`. */
-export const make = (binding: ImagesBinding): ImageBackend["Service"] => ({
-  name,
-  decode: decodeWith(binding),
-  encode: encodeFor(binding),
-  apply: applyWith(binding),
-});
-
-/** The backend over a Worker's Images binding, such as `env.IMAGES`. */
-export const layer = (binding: ImagesBinding): Layer.Layer<ImageBackend> =>
-  Layer.succeed(ImageBackend, make(binding));
-
-/** The box `thumbnail` fits an image inside. Without `height`, only the width is bounded. */
-export interface ThumbnailSize {
-  readonly width: number;
-  readonly height?: number;
-}
-
-const isEdge = (edge: number): boolean => Number.isInteger(edge) && edge > 0;
-
 const thumbnailFormats = {
   avif: "image/avif",
   gif: "image/gif",
@@ -264,17 +246,70 @@ const thumbnailFormats = {
   webp: "image/webp",
 } as const satisfies { readonly [F in MediaType.ImageFormat]?: Exclude<OutputFormat, "rgba"> };
 
+/** The largest image Cloudflare transforms: 100 megapixels. */
+const MAX_SOURCE_PIXELS = 100_000_000;
+
+const shrinkWith =
+  (binding: ImagesBinding) =>
+  (
+    image: Encoded.EncodedImage,
+    size: ThumbnailSize,
+    options: EncodeOptions,
+  ): Effect.Effect<
+    Encoded.EncodedImage,
+    | MediaError.DecodeError
+    | MediaError.EncodeError
+    | MediaError.UnsupportedFormat
+    | MediaError.ResourceLimitExceeded
+  > =>
+    Effect.gen(function* () {
+      if (!Option.exists(Encoded.format(image), (format) => Array.contains(decodable, format))) {
+        return yield* unsupported(name, image.mediaType, "decode");
+      }
+      // The pixels stay with Cloudflare, so its limit applies and not the Worker's.
+      yield* checkDeclaredSize(name, image).pipe(
+        Effect.provideService(Limits.Limits, { maxPixels: MAX_SOURCE_PIXELS }),
+      );
+      const box: TransformOptions =
+        size.height === undefined
+          ? { width: size.width, fit: "scale-down" }
+          : { width: size.width, height: size.height, fit: "scale-down" };
+      const encoders: Encoders<Uint8Array> = Record.map(
+        thumbnailFormats,
+        (mediaType, format) => async (input: Uint8Array, encode: EncodeOptions) => {
+          const output = await binding
+            .input(Png.streamOf(input))
+            .transform(box)
+            .output({
+              format: mediaType,
+              quality: encode.lossless === true && format === "webp" ? 100 : quality(encode),
+              anim: false,
+            });
+          return Png.collect(output.image());
+        },
+      );
+      return yield* encodeWith(name, encoders, image.bytes, options);
+    });
+
+/** The backend over a Worker's Images binding, such as `env.IMAGES`. */
+export const make = (binding: ImagesBinding): ImageBackend["Service"] => ({
+  name,
+  decode: decodeWith(binding),
+  encode: encodeFor(binding),
+  apply: applyWith(binding),
+  thumbnail: shrinkWith(binding),
+});
+
 /**
- * Turns an image upright, shrinks it and encodes it in one Cloudflare
- * transformation, without the pixels ever reaching the Worker: much faster
- * and lighter on memory than `Image.process`, and billed once. The image keeps
- * its aspect ratio, fits inside the box and is never enlarged.
- *
- * Opt-in: Cloudflare picks the filter, so the pixels differ slightly from
- * `Image.process` with `autoOrient` and `resize`. The declared size is still
- * checked before anything is sent, and an animated image is refused unless
- * `decodeOptions` ask for its first frame.
+ * The backend over a Worker's Images binding, such as `env.IMAGES`. Its
+ * `Image.thumbnail` is one Cloudflare transformation, billed once, and the
+ * pixels never reach the Worker. So it takes a source up to Cloudflare's own
+ * 100 megapixels, whatever `Limits` allow the Worker to hold.
  */
+export const layer = (binding: ImagesBinding): Layer.Layer<ImageBackend> =>
+  Layer.succeed(ImageBackend, make(binding));
+
+/** `Image.thumbnail` on this backend, for a caller with no `ImageBackend` in its context. */
 export const thumbnail = (
   binding: ImagesBinding,
   bytes: Uint8Array,
@@ -282,37 +317,6 @@ export const thumbnail = (
   options: EncodeOptions,
   decodeOptions?: DecodeOptions,
 ): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
-  Effect.gen(function* () {
-    if (!isEdge(size.width) || (size.height !== undefined && !isEdge(size.height))) {
-      return yield* new MediaError.InvalidDimensions({
-        backend: name,
-        width: size.width,
-        height: size.height ?? size.width,
-      });
-    }
-    const image = yield* Encoded.fromBytes(bytes);
-    if (!Option.exists(Encoded.format(image), (format) => Array.contains(decodable, format))) {
-      return yield* unsupported(name, image.mediaType, "decode");
-    }
-    yield* checkAnimation(name, image, decodeOptions);
-    yield* checkDeclaredSize(name, image);
-    const box: TransformOptions =
-      size.height === undefined
-        ? { width: size.width, fit: "scale-down" }
-        : { width: size.width, height: size.height, fit: "scale-down" };
-    const encoders: Encoders<Uint8Array> = Record.map(
-      thumbnailFormats,
-      (mediaType, format) => async (input: Uint8Array, encode: EncodeOptions) => {
-        const output = await binding
-          .input(Png.streamOf(input))
-          .transform(box)
-          .output({
-            format: mediaType,
-            quality: encode.lossless === true && format === "webp" ? 100 : quality(encode),
-            anim: false,
-          });
-        return Png.collect(output.image());
-      },
-    );
-    return yield* encodeWith(name, encoders, image.bytes, options);
-  });
+  Image.thumbnail(bytes, size, options, decodeOptions).pipe(
+    Effect.provideService(ImageBackend, make(binding)),
+  );

@@ -3,6 +3,7 @@
  * primitive operations; `Image` plans the pipeline, so geometry is identical
  * whichever backend runs it.
  */
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -35,7 +36,32 @@ export interface EncodeOptions {
   readonly quality?: number;
   /** Encode losslessly, where the format supports it (WebP, AVIF). */
   readonly lossless?: boolean;
+  /**
+   * Whether a JPEG is stored in passes that sharpen, so that a slow connection
+   * shows the whole image sooner.
+   */
+  readonly progressive?: boolean;
+  /**
+   * How hard a WebP or AVIF encoder works for a smaller file: a whole number
+   * from 1, the fastest, to 10, the slowest. Each backend spreads this over its
+   * encoder's own scale, so sizes and times differ between them.
+   */
+  readonly effort?: number;
+  /**
+   * Whether a JPEG or AVIF keeps colour at full resolution (`"4:4:4"`), which
+   * suits text and screenshots, or at half (`"4:2:0"`), which is smaller.
+   */
+  readonly chromaSubsampling?: ChromaSubsampling;
 }
+
+export type ChromaSubsampling = "4:2:0" | "4:4:4";
+
+/**
+ * The encoder settings beyond quality. Each depends on both the backend and the
+ * format. Encoding fails with an `EncodeError` that names a setting it cannot
+ * honour, and leaves the encoder's own default where one is not given.
+ */
+export type EncoderSetting = "progressive" | "effort" | "chromaSubsampling";
 
 /** How to read an image. */
 export interface DecodeOptions {
@@ -45,6 +71,12 @@ export interface DecodeOptions {
    * the rest. Test for one with `Encoded.frameCount`.
    */
   readonly animated?: "fail" | "firstFrame";
+}
+
+/** The box a thumbnail fits inside. Without `height`, only the width is bounded. */
+export interface ThumbnailSize {
+  readonly width: number;
+  readonly height?: number;
 }
 
 type Qualities = { readonly [F in ImageFormat]?: number };
@@ -82,6 +114,22 @@ export class ImageBackend extends Context.Service<
       image: RasterImage,
       operation: Operation,
     ) => Effect.Effect<RasterImage, UnsupportedOperation | TransformError>;
+    /**
+     * Turns an image upright, shrinks it to fit inside the box and encodes it in
+     * one step, for an engine that can do so without holding every pixel. Keeps
+     * the aspect ratio and never enlarges. `Image.thumbnail` calls it, after
+     * checking the size and that the image is not animated, and does the same
+     * with `decode` and `apply` for a backend without it. It checks its own
+     * pixel limit, since what the source costs depends on the engine.
+     */
+    readonly thumbnail?: (
+      image: EncodedImage,
+      size: ThumbnailSize,
+      options: EncodeOptions,
+    ) => Effect.Effect<
+      EncodedImage,
+      DecodeError | EncodeError | UnsupportedFormat | ResourceLimitExceeded
+    >;
   }
 >()("@thomasfosterau/effect-media/ImageBackend") {}
 
@@ -160,34 +208,79 @@ export type Encoders<I> = {
   readonly [F in ImageFormat]?: (image: I, options: EncodeOptions) => PromiseLike<Uint8Array>;
 };
 
-const validQuality = ({ quality: q }: EncodeOptions): boolean =>
-  q === undefined || (Number.isInteger(q) && q >= 1 && q <= 100);
+const wholeBetween = (value: number, minimum: number, maximum: number): boolean =>
+  Number.isInteger(value) && value >= minimum && value <= maximum;
+
+/** The settings a backend's encoders honour, by format; one not listed is refused. */
+export type EncoderSettings = {
+  readonly [F in ImageFormat]?: ReadonlyArray<EncoderSetting>;
+};
+
+const SETTINGS = [
+  "progressive",
+  "effort",
+  "chromaSubsampling",
+] as const satisfies ReadonlyArray<EncoderSetting>;
+
+// Why these options cannot be encoded, whatever the encoder.
+const invalidOptions = (
+  options: EncodeOptions,
+  settings: EncoderSettings,
+): Option.Option<string> => {
+  if (options.quality !== undefined && !wholeBetween(options.quality, 1, 100)) {
+    return Option.some(
+      `quality must be a whole number from 1 to 100, not ${String(options.quality)}`,
+    );
+  }
+  if (options.effort !== undefined && !wholeBetween(options.effort, 1, 10)) {
+    return Option.some(`effort must be a whole number from 1 to 10, not ${String(options.effort)}`);
+  }
+  if (options.lossless === true && options.chromaSubsampling === "4:2:0") {
+    return Option.some('chromaSubsampling "4:2:0" discards colour, so it cannot be lossless');
+  }
+  const supported = settings[options.format] ?? [];
+  return Option.map(
+    Array.findFirst(
+      SETTINGS,
+      (setting) => options[setting] !== undefined && !supported.includes(setting),
+    ),
+    (setting) => `it has no ${setting} setting for this format`,
+  );
+};
+
+/**
+ * Spreads `effort` over an encoder's own scale, from its `fastest` value to its
+ * `slowest`, or gives `standard` where no effort was asked for.
+ */
+export const effortOn = (
+  options: EncodeOptions,
+  scale: { readonly fastest: number; readonly slowest: number; readonly standard: number },
+): number =>
+  options.effort === undefined
+    ? scale.standard
+    : Math.round(scale.fastest + ((options.effort - 1) / 9) * (scale.slowest - scale.fastest));
 
 /**
  * Encodes with the encoder for `options.format`. Fails with `UnsupportedFormat`
- * when there is none, and with `EncodeError` for a `quality` outside 1 to 100,
- * so every backend rejects it the same way.
+ * when there is none, and with `EncodeError` for an option out of its range or
+ * a setting not in `settings`, so every backend rejects them the same way.
  */
 export const encodeWith = <I>(
   backend: string,
   encoders: Encoders<I>,
   image: I,
   options: EncodeOptions,
+  settings: EncoderSettings = {},
 ): Effect.Effect<EncodedImage, EncodeError | UnsupportedFormat> => {
   const mediaType = imageFormatMediaType[options.format];
   const encoder = encoders[options.format];
   if (encoder === undefined) {
     return Effect.fail(unsupported(backend, mediaType, "encode"));
   }
-  return validQuality(options)
-    ? tryEncode(backend, options.format, () => encoder(image, options))
-    : Effect.fail(
-        new EncodeError({
-          backend,
-          mediaType,
-          reason: `quality must be a whole number from 1 to 100, not ${String(options.quality)}`,
-        }),
-      );
+  return Option.match(invalidOptions(options, settings), {
+    onNone: () => tryEncode(backend, options.format, () => encoder(image, options)),
+    onSome: (reason) => Effect.fail(new EncodeError({ backend, mediaType, reason })),
+  });
 };
 
 /**

@@ -15,9 +15,10 @@ import {
   ImageBackend,
   type DecodeOptions,
   type EncodeOptions,
+  type ThumbnailSize,
 } from "./ImageBackend.ts";
 import * as Limits from "./Limits.ts";
-import type * as MediaError from "./MediaError.ts";
+import * as MediaError from "./MediaError.ts";
 import { isRasterImage, type RasterImage } from "./Raster.ts";
 import * as Transform from "./Transform.ts";
 
@@ -117,6 +118,42 @@ export const process = (
     const { raster, orientation } = yield* decode(bytes, decodeOptions);
     const transformed = yield* transform(raster, pipeline, orientation);
     return yield* encode(transformed, options);
+  });
+
+const isEdge = (edge: number): boolean => Number.isInteger(edge) && edge > 0;
+
+/**
+ * Turns an image upright, shrinks it to fit inside the box and encodes it. The
+ * image keeps its aspect ratio and is never enlarged.
+ *
+ * A backend that can shrink as it reads, such as sharp or Cloudflare Images,
+ * does it all in one step, without the full-size pixels: faster, and light
+ * enough for a large photo on a small machine. Others decode and resize. So
+ * unlike {@link process}, whose results agree closely across backends, each
+ * engine picks its own filter here and the pixels differ slightly.
+ */
+export const thumbnail = (
+  bytes: Uint8Array,
+  size: ThumbnailSize,
+  options: EncodeOptions,
+  decodeOptions?: DecodeOptions,
+): Effect.Effect<Encoded.EncodedImage, ImageError, ImageBackend> =>
+  Effect.gen(function* () {
+    const backend = yield* ImageBackend;
+    if (!isEdge(size.width) || !isEdge(size.height ?? size.width)) {
+      return yield* new MediaError.InvalidDimensions({
+        backend: backend.name,
+        width: size.width,
+        height: size.height ?? size.width,
+      });
+    }
+    if (backend.thumbnail === undefined) {
+      const fitted = Transform.resize({ ...size, fit: "inside", withoutEnlargement: true });
+      return yield* process(bytes, [Transform.autoOrient(), fitted], options, decodeOptions);
+    }
+    const image = yield* Encoded.fromBytes(bytes);
+    yield* checkAnimation(backend.name, image, decodeOptions);
+    return yield* backend.thumbnail(image, size, options);
   });
 
 /**
