@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Color from "../src/Color.ts";
 import * as Encoded from "../src/Encoded.ts";
 import * as Exif from "../src/Exif.ts";
 import * as ThumbHash from "../src/ThumbHash.ts";
@@ -21,6 +22,18 @@ const IMAGES = Array.map(
 const HASHES = Array.map(
   ["1QcSHQRnh493V4dIh4eXh1h4kJUI", "YJqGPQw7sFlslqhFafSE+Q6oJ1h2iHB2Rw=="] as const,
   (text) => Result.getOrElse(Base64.decode(text), () => new Uint8Array()),
+);
+
+const COLORS = Array.map(
+  [
+    "#1a2B3c80",
+    "rgba(255, 50%, 1.5e1, 20%)",
+    "oklch(70% 0.1 250deg / .5)",
+    "color(display-p3 1 0.5 -1e2 / 80%)",
+    // Arguments as long as this show time that grows with the square of the input.
+    `rgba(1${" ".repeat(60_000)}0%,20%)`,
+  ] as const,
+  (text) => new TextEncoder().encode(text),
 );
 
 describe("mutated bytes", () => {
@@ -91,6 +104,23 @@ describe("mutated bytes", () => {
             const ratio = yield* Effect.orDie(Effect.fromResult(ThumbHash.aspectRatio(bytes)));
 
             return Number.isFinite(ratio) && ratio > 0;
+          }),
+        ),
+        [],
+      );
+    }),
+  );
+
+  it.effect("a colour that is read is finite, and reads back once printed", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* failingSeeds(COLORS, (bytes: Uint8Array) =>
+          Effect.gen(function* () {
+            const color = yield* Effect.fromResult(Color.parse(new TextDecoder().decode(bytes)));
+            const printed = Color.format(color);
+            const again = yield* Effect.orDie(Effect.fromResult(Color.parse(printed)));
+
+            return color.coords.every(Number.isFinite) && Color.format(again) === printed;
           }),
         ),
         [],
