@@ -188,6 +188,7 @@ const fragmentedSeconds = <E, R>(
         ),
       { concurrency: 1 },
     );
+
     return Option.filter(
       Option.some(ends.reduce((latest, end) => Math.max(latest, end), 0)),
       (seconds) => seconds > 0,
@@ -228,6 +229,7 @@ const readMp4 = <E, R>(source: ByteSource.ByteSource<E, R>, container: Container
       Option.isNone(declared) && Mp4.isFragmented(bytes, moov)
         ? yield* fragmentedSeconds(source, movie)
         : declared;
+
     return new Video({
       container,
       duration: Option.map(seconds, Duration.seconds),
@@ -337,6 +339,7 @@ const readMatroska = <E, R>(source: ByteSource.ByteSource<E, R>, head: Uint8Arra
           info,
           (time, { scale }) => (time * scale) / 1e9,
         );
+
     return new Video({
       container: Option.contains(docType, "webm") ? "webm" : "matroska",
       duration: Option.map(seconds, Duration.seconds),
@@ -426,6 +429,7 @@ export const locationPatches = <E, R>(
         ),
       { concurrency: 1 },
     );
+
     return Array.flatten(patches);
   });
 

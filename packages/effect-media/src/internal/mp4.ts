@@ -522,6 +522,7 @@ const sampleRanges = (bytes: Uint8Array, trak: Box): Option.Option<ReadonlyArray
         { offset, length },
       ] as const;
     });
+
     return ranges;
   });
 

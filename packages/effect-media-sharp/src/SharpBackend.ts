@@ -128,6 +128,7 @@ const readable = (image: Encoded.EncodedImage) =>
       { backend: name, mediaType: image.mediaType },
     );
     const { maxPixels } = yield* Limits.Limits;
+
     return maxPixels;
   });
 

@@ -41,6 +41,7 @@ describe("mutated bytes", () => {
         yield* failingSeeds(IMAGES, (bytes: Uint8Array) =>
           Effect.gen(function* () {
             const exif = yield* Effect.fromOption(Exif.read(bytes));
+
             return Option.isSome(Exif.fromTiff(Exif.toTiff(exif)));
           }),
         ),
@@ -55,6 +56,7 @@ describe("mutated bytes", () => {
         yield* failingSeeds(IMAGES, (bytes: Uint8Array) =>
           Effect.gen(function* () {
             const stripped = yield* Effect.fromResult(Exif.stripLocation(bytes));
+
             return Option.isNone(Option.flatMap(Exif.read(stripped), Exif.location));
           }),
         ),
@@ -70,6 +72,7 @@ describe("mutated bytes", () => {
           Effect.gen(function* () {
             const image = yield* Encoded.fromBytes(bytes);
             const { width, height } = yield* Effect.fromOption(Encoded.dimensions(image));
+
             return Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0;
           }),
         ),
@@ -86,6 +89,7 @@ describe("mutated bytes", () => {
             yield* Effect.fromResult(ThumbHash.decode(bytes));
             yield* Effect.orDie(Effect.fromResult(ThumbHash.toDataUrl(bytes)));
             const ratio = yield* Effect.orDie(Effect.fromResult(ThumbHash.aspectRatio(bytes)));
+
             return Number.isFinite(ratio) && ratio > 0;
           }),
         ),

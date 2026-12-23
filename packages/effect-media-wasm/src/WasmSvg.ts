@@ -228,6 +228,7 @@ export const make = (
     if (options.eager === true) yield* loader;
     // A module that loaded at build time cannot fail later, and one that never
     // loads is a broken deployment rather than a property of the document.
+
     return { render: renderWith(Effect.orDie(loader), options) };
   });
 

@@ -58,6 +58,7 @@ export const decode = (
     yield* checkDeclaredSize(backend.name, encoded);
     const raster = yield* backend.decode(encoded);
     yield* Limits.ensurePixels(raster, { backend: backend.name, mediaType: encoded.mediaType });
+
     return { raster, orientation: Encoded.orientation(encoded) };
   });
 
