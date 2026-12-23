@@ -1,5 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import { fixture } from "@thomasfosterau/effect-media-conformance";
+import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Image from "@thomasfosterau/effect-media/Image";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as Effect from "effect/Effect";
@@ -41,6 +42,26 @@ describe("thumbnail", () => {
       }),
     );
   });
+
+  it.effect("refuses an animated image before calling Cloudflare, unless asked for one frame", () =>
+    Effect.gen(function* () {
+      log.length = 0;
+      const bytes = fixture("animated.gif");
+      const error = yield* Effect.flip(
+        CloudflareImagesBackend.thumbnail(binding, bytes, { width: 8 }, { format: "webp" }),
+      );
+      assert.instanceOf(error, MediaError.UnsupportedOperation);
+      assert.deepStrictEqual(log, []);
+      const image = yield* CloudflareImagesBackend.thumbnail(
+        binding,
+        bytes,
+        { width: 8 },
+        { format: "webp" },
+        { animated: "firstFrame" },
+      );
+      assert.strictEqual(Encoded.frameCount(image), 1);
+    }),
+  );
 
   it.effect("rejects a box that isn't whole pixels before calling Cloudflare", () =>
     Effect.gen(function* () {

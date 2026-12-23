@@ -228,8 +228,9 @@ export const format = (self: Color): string => {
 // --- parsing -----------------------------------------------------------------
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const FUNCTION = /^([a-z-]+)\(\s*(.*?)\s*\)$/i;
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(%|deg)?$/i;
+// No optional whitespace beside the body: the two would backtrack against each other.
+const FUNCTION = /^([a-z-]+)\(([\s\S]*)\)$/i;
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(%|deg)?$/i;
 
 const KEYWORDS = { black, white, transparent } satisfies Record<string, Color>;
 
@@ -240,11 +241,15 @@ const parseHex = (digits: string): Color => {
 };
 
 // A CSS number or percentage; `percent` is what 100% means for this channel.
+// `None` for one too large to represent, such as `1e990`.
 const parseValue = (token: string, percent: number): Option.Option<number> =>
-  Option.map(Option.fromNullishOr(NUMBER.exec(token)), (match) => {
-    const value = Number.parseFloat(token);
-    return match[1] === "%" ? (value / 100) * percent : value;
-  });
+  Option.fromNullishOr(NUMBER.exec(token)).pipe(
+    Option.map((match) => {
+      const value = Number.parseFloat(token);
+      return match[1] === "%" ? (value / 100) * percent : value;
+    }),
+    Option.filter(Number.isFinite),
+  );
 
 const parseTriple = (tokens: ReadonlyArray<string>, scales: Triple): Option.Option<Triple> => {
   const [a, b, c, ...extra] = tokens;

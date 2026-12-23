@@ -37,11 +37,11 @@ The core must run on every runtime (Node, Bun, Deno, browsers, Cloudflare Worker
 
 ### Backends
 
-A backend provides the `ImageBackend` service: `decode` (pixels as stored, without applying EXIF orientation), `encode`, and `apply` for each planned primitive (`Resample`, `Crop`, `Rotate`, `Flip`, `Pad`). The core plans every pipeline, so geometry is the same on every backend. Each backend runs the conformance suite in its tests (`suite(name, layer)`); the fixtures are regenerated with `vp run fixtures` in `packages/conformance`.
+A backend provides the `ImageBackend` service: `decode` (sRGB pixels as stored, without applying EXIF orientation; the first frame of an animation, which the core refuses unless asked), `encode`, and `apply` for each planned primitive (`Resample`, `Crop`, `Rotate`, `Flip`, `Pad`). The core plans every pipeline, so geometry is the same on every backend. Each backend runs the conformance suite in its tests (`suite(name, layer)`); the fixtures are regenerated with `vp run fixtures` in `packages/conformance`.
 
 ### Changesets
 
-Every change to a published package's behaviour or its emitted `.d.ts` (doc comments included, as a `patch`) carries a changeset: `pnpm changeset`. README, guides, CI and tooling need none. Version 0.1.0 of the core, sharp and WebAssembly packages is on npm, published by the release workflow; `effect-media-cloudflare` is not published yet.
+Every change to a published package's behaviour or its emitted `.d.ts` (doc comments included, as a `patch`) carries a changeset: `pnpm changeset`. README, guides, CI and tooling need none. The release workflow publishes every package to npm.
 
 All packages version together: `.changeset/config.json` puts every `@thomasfosterau/*` package in one `fixed` group, so each release gives them all the same version. A package marked `private` is left out until it is made public, then joins at the group's version.
 

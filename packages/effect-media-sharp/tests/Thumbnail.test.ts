@@ -38,5 +38,22 @@ describe("thumbnail", () => {
         assert.instanceOf(error, MediaError.InvalidDimensions);
       }),
     );
+
+    it.effect("refuses an animated image unless asked for its first frame", () =>
+      Effect.gen(function* () {
+        const bytes = fixture("animated.gif");
+        const error = yield* Effect.flip(
+          SharpBackend.thumbnail(bytes, { width: 8 }, { format: "png" }),
+        );
+        assert.instanceOf(error, MediaError.UnsupportedOperation);
+        const image = yield* SharpBackend.thumbnail(
+          bytes,
+          { width: 8 },
+          { format: "png" },
+          { animated: "firstFrame" },
+        );
+        assert.strictEqual(yield* sizeOf(image.bytes), "8x8");
+      }),
+    );
   });
 });

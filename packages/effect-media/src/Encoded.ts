@@ -4,9 +4,12 @@
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import * as Exif from "./Exif.ts";
 import * as Geometry from "./Geometry.ts";
 import * as Dimensions from "./internal/dimensions.ts";
+import * as Frames from "./internal/frames.ts";
+import * as Raw from "./internal/raw.ts";
 import { UnsupportedFormat } from "./MediaError.ts";
 import * as MediaType from "./MediaType.ts";
 
@@ -33,6 +36,11 @@ export const fromBytes = (bytes: Uint8Array): Effect.Effect<EncodedImage, Unsupp
 export const format = (self: EncodedImage): Option.Option<MediaType.ImageFormat> =>
   MediaType.toImageFormat(self.mediaType);
 
+const isCr3 = (self: EncodedImage): boolean => self.mediaType === MediaType.rawMediaType.cr3;
+
+const isRaw = (self: EncodedImage): boolean =>
+  Record.values(MediaType.rawMediaType).some((mediaType) => mediaType === self.mediaType);
+
 const isHeif = (self: EncodedImage): boolean =>
   Option.exists(format(self), (f) => f === "avif" || f === "heif");
 
@@ -50,6 +58,14 @@ export const dimensions = (self: EncodedImage): Option.Option<Geometry.Size> =>
   );
 
 /**
+ * How many frames an image holds, read without decoding it: more than 1 for an
+ * animated GIF, WebP, PNG or AVIF, or a HEIF sequence. 1 for a still image, and
+ * for formats whose frames this library does not count (JPEG XL).
+ */
+export const frameCount = (self: EncodedImage): number =>
+  Option.match(format(self), { onNone: () => 1, onSome: (f) => Frames.count(self.bytes, f) });
+
+/**
  * The EXIF orientation that turns the decoded pixels upright, which
  * `Transform.autoOrient` applies. 1 for AVIF and HEIF, whose backends apply the
  * container's rotation and mirroring when decoding, and for files without one.
@@ -58,7 +74,12 @@ export const orientation = (self: EncodedImage): Exif.Orientation =>
   isHeif(self)
     ? 1
     : Option.getOrElse(
-        Option.flatMap(Exif.read(self.bytes), Exif.orientation),
+        Option.flatMap(
+          isCr3(self)
+            ? Option.flatMap(Raw.cr3Metadata(self.bytes), Exif.fromTiff)
+            : Exif.read(self.bytes),
+          Exif.orientation,
+        ),
         (): Exif.Orientation => 1,
       );
 
@@ -79,3 +100,20 @@ export const displayedSize = (self: EncodedImage): Option.Option<Geometry.Size> 
   Option.map(dimensions(self), (size) =>
     orientation(self) >= 5 ? Geometry.size(size.height, size.width) : size,
   );
+
+/**
+ * The largest JPEG preview inside a camera RAW file (CR2, CR3, DNG, NEF, ARW),
+ * found without developing the sensor data; it shares memory with the file.
+ * Many cameras store one at full size. `None` for other formats, and for a RAW
+ * file without a preview.
+ *
+ * Cameras often leave the preview's own orientation out, so turn it upright
+ * with the {@link orientation} of the RAW file.
+ */
+export const embeddedPreview = (self: EncodedImage): Option.Option<EncodedImage> =>
+  isRaw(self)
+    ? Option.map(
+        Raw.preview(self.bytes),
+        (bytes) => new EncodedImage({ bytes, mediaType: MediaType.imageFormatMediaType.jpeg }),
+      )
+    : Option.none();

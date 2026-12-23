@@ -86,6 +86,14 @@ const green = [0, 255, 0, 255];
 const blue = [0, 0, 255, 255];
 const white = [255, 255, 255, 255];
 
+/** Checks the colours of a `display-p3` fixture, which are the same in all of them. */
+export const assertPatches = (image: Raster.RasterImage, what: string): void => {
+  assertNear(pixelAt(image, 16, 8), [220, 40, 30, 255], 4, `${what} red`);
+  assertNear(pixelAt(image, 48, 8), [30, 190, 60, 255], 4, `${what} green`);
+  assertNear(pixelAt(image, 16, 24), [40, 60, 210, 255], 4, `${what} blue`);
+  assertNear(pixelAt(image, 48, 24), [230, 200, 40, 255], 4, `${what} yellow`);
+};
+
 // A copy of a file with a big-endian 16- or 32-bit field overwritten.
 const patched = (bytes: Uint8Array, at: number, values: ReadonlyArray<number>): Uint8Array => {
   const copy = bytes.slice();
@@ -163,6 +171,47 @@ export const suite = (
               assertNear(pixelAt(raster, 56, 24), white, 24, `${what} bottom right`);
             }),
           ),
+        );
+
+        it.effect("converts Display P3 to sRGB, whichever format carries the profile", () =>
+          each(["display-p3.jpg", "display-p3.png", "display-p3.webp", "display-p3.avif"], (file) =>
+            Effect.gen(function* () {
+              const { raster } = yield* Image.decode(fixture(file));
+              assertPatches(raster, file);
+            }),
+          ),
+        );
+
+        it.effect("refuses an animated image unless asked for its first frame", () =>
+          each(["animated.gif", "animated.webp", "animated.png", "animated.avif"], (file) =>
+            Effect.gen(function* () {
+              const encoded = yield* Encoded.fromBytes(fixture(file));
+              assert.strictEqual(Encoded.frameCount(encoded), 3, file);
+              const error = yield* Effect.flip(Image.process(fixture(file), [], { format: "png" }));
+              assert.strictEqual(error._tag, "UnsupportedOperation", file);
+              // A backend may not read a format, or its animations, at all.
+              const first = yield* Effect.result(
+                Image.decode(fixture(file), { animated: "firstFrame" }),
+              );
+              Result.match(first, {
+                onSuccess: ({ raster }) => {
+                  assert.strictEqual(text(Raster.size(raster)), "32x32", file);
+                  assertNear(pixelAt(raster, 16, 16), red, 6, file);
+                },
+                onFailure: (failure) =>
+                  assert.include(["UnsupportedFormat", "DecodeError"], failure._tag, file),
+              });
+            }),
+          ),
+        );
+
+        it.effect("decodes the first frame of an APNG when asked", () =>
+          Effect.gen(function* () {
+            const { raster } = yield* Image.decode(fixture("animated.png"), {
+              animated: "firstFrame",
+            });
+            assertNear(pixelAt(raster, 16, 16), red, 6, "APNG");
+          }),
         );
 
         it.effect("reads the decoded and displayed sizes from the header without decoding", () =>

@@ -3,7 +3,7 @@
 An experimental library for working with images, audio and video with [Effect](https://effect.website).
 
 > [!CAUTION]
-> Experimental and pre-1.0, largely written with Claude Code. The API will change. Version 0.1.0 of `effect-media`, `effect-media-sharp` and `effect-media-wasm` is on npm; `effect-media-cloudflare` is not published yet.
+> Experimental and pre-1.0, largely written with Claude Code. The API will change. All four packages are on npm.
 
 It decodes, transforms and encodes images through interchangeable backends, which all pass the same [conformance suite](packages/conformance):
 
@@ -25,6 +25,8 @@ const thumbnail = (photo: Uint8Array) =>
     format: "webp",
   }).pipe(Effect.provide(SharpBackend.layer));
 ```
+
+Every backend gives sRGB pixels, converting from the colour profile the image carries. An animated image is refused rather than silently reduced to one frame; `Encoded.frameCount` finds one without decoding it, and `{ animated: "firstFrame" }` asks for its first frame. `Encoded.embeddedPreview` takes the JPEG out of a camera RAW file.
 
 The core also handles metadata without decoding pixels: it reads and writes EXIF (`Exif.read`, `write`, `set`), and for XMP it only edits or removes what is already there. `Exif.strip` / `stripLocation` remove all metadata, or only the location, before an image is published.
 

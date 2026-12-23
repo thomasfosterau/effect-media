@@ -406,6 +406,18 @@ const jpegOf = (
   ]);
 const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
 
+// Follows a file's index, as a viewer does.
+const listed = (bytes: Uint8Array, little = false) => {
+  const at = text(bytes).indexOf("MPF") + 4;
+  const view = new DataView(bytes.buffer, bytes.byteOffset + at);
+  const images = view.getUint32(14, little) / 16;
+  return Array.makeBy(images, (i) => {
+    const size = view.getUint32(26 + i * 16 + 4, little);
+    const offset = i === 0 ? -at : view.getUint32(26 + i * 16 + 8, little);
+    return bytes.subarray(at + offset, at + offset + size);
+  });
+};
+
 describe("Exif", () => {
   it("reads typed fields from a TIFF payload", () => {
     const exif = some(Exif.fromTiff(sample));
@@ -820,6 +832,112 @@ describe("Exif", () => {
       assert.notInclude(text(out), "MPF");
       assert.strictEqual(text(out).split("Exif\0\0").length - 1, 1);
       assert.isBelow(out.length, file.length - secondary.length);
+    });
+
+    // A Multi-Picture index of a primary image and the ones after it.
+    const mpfSegment = (
+      images: ReadonlyArray<{ size: number; offset: number }>,
+      little: boolean,
+    ) => {
+      const u32 = little ? le32 : be32;
+      const entries = [{ size: 0, offset: 0 }, ...images].flatMap(({ size, offset }) =>
+        [0, size, offset, 0].flatMap(u32),
+      );
+      const u16 = (n: number) => (little ? [n & 0xff, n >> 8] : be16(n));
+      return segment(0xe2, [
+        ...ascii("MPF"),
+        0,
+        ...(little ? [0x49, 0x49, 0x2a, 0] : [0x4d, 0x4d, 0, 0x2a]),
+        ...u32(8),
+        ...u16(1),
+        ...u16(0xb002),
+        ...u16(7),
+        ...u32(entries.length),
+        ...u32(26),
+        ...u32(0),
+        ...entries,
+      ]);
+    };
+    // A JPEG followed by images its index lists, and then by `trailer`.
+    const multiPicture = (
+      exif: Uint8Array,
+      images: ReadonlyArray<Uint8Array>,
+      trailer: ReadonlyArray<number> = [],
+      little = false,
+    ) => {
+      const build = (offsets: ReadonlyArray<number>) =>
+        jpegOf(
+          [
+            exifSegment(exif),
+            mpfSegment(
+              images.map((image, i) => ({ size: image.length, offset: offsets[i] ?? 0 })),
+              little,
+            ),
+          ],
+          [...images.flatMap((image) => [...image]), ...trailer],
+        );
+      const layout = build([]);
+      const tiffAt = text(layout).indexOf("MPF") + 4;
+      const from = layout.length - trailer.length - images.reduce((n, i) => n + i.length, 0);
+      return build(
+        images.map((_, i) => from - tiffAt + images.slice(0, i).reduce((n, j) => n + j.length, 0)),
+      );
+    };
+    const gainMap = jpegOf([exifSegment(sample), segment(0xe1, ascii("hdrgm:Version"))]);
+
+    it.each([false, true])(
+      "keeps a gain map, without its location (little-endian: %s)",
+      (little) => {
+        const file = multiPicture(sample, [gainMap, gainMap], ascii("SEFT trailer"), little);
+        const out = written(Exif.stripLocation(file));
+        const images = listed(out, little);
+        assert.strictEqual(images.length, 3);
+        images.forEach((image) => {
+          assert.deepStrictEqual([...image.subarray(0, 2)], [0xff, 0xd8]);
+          const exif = some(Exif.read(image));
+          assertNone(Exif.location(exif));
+          assert.isTrue(Option.isSome(Exif.make(exif)));
+        });
+        // XMP records a gain map's length too, so it must not change.
+        assert.strictEqual(images[1]?.length, gainMap.length);
+        assert.include(text(images[2] ?? new Uint8Array()), "hdrgm:Version");
+        assert.notInclude(text(out), "SEFT");
+        assert.strictEqual(
+          images.reduce((n, image) => n + image.length, 0),
+          out.length,
+        );
+        assert.strictEqual(written(Exif.stripLocation(out)), out, "a second pass changes nothing");
+      },
+    );
+
+    it("returns a file with a gain map and no location as it is", () => {
+      const file = multiPicture(noGps, [jpegOf([exifSegment(noGps)])]);
+      assert.strictEqual(written(Exif.stripLocation(file)), file);
+    });
+
+    it("removes the later images when one is not where the index says, or is no JPEG", () => {
+      const notJpeg = Uint8Array.from([...ascii("MOVE"), ...sample]);
+      const nested = multiPicture(noGps, [gainMap]);
+      [
+        multiPicture(noGps, [notJpeg]),
+        multiPicture(noGps, [gainMap, notJpeg]),
+        // Cut short, so the index points past the end.
+        multiPicture(noGps, [gainMap]).subarray(0, -4),
+      ].forEach((file) => {
+        const out = written(Exif.stripLocation(file));
+        assert.notInclude(text(out), "MPF");
+        assert.strictEqual(text(out).split("Exif\0\0").length - 1, 1);
+      });
+      // An image inside a later image goes, and its host stays.
+      const out = written(Exif.stripLocation(multiPicture(noGps, [nested])));
+      assert.strictEqual(listed(out).length, 2);
+      assert.strictEqual(text(out).split("Exif\0\0").length - 1, 2);
+    });
+
+    it("strip removes a gain map", () => {
+      const out = written(Exif.strip(multiPicture(sample, [gainMap])));
+      assert.notInclude(text(out), "MPF");
+      assert.notInclude(text(out), "hdrgm");
     });
   });
 });

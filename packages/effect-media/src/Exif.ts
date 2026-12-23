@@ -168,11 +168,28 @@ export const strip = (bytes: Uint8Array): Result.Result<Uint8Array, WriteError> 
  * cannot be edited safely, such as a compressed one or one that binds a
  * location namespace as the default, is removed whole, as is an IPTC block
  * that cannot be read. A file with several EXIF blocks or XMP packets keeps
- * only the first of each, edited. In a JPEG, images after the primary one (MPF
- * secondary images, maker trailers) are removed, since their own metadata is
- * not read. Unchanged when there is no location.
+ * only the first of each, edited.
+ *
+ * In a JPEG, the images after the primary one that its Multi-Picture index lists,
+ * such as the gain map of an Ultra HDR photo, are cleaned the same way and kept.
+ * Anything else there is removed whether or not a location was found, since it
+ * could hold one: the video of a motion photo, a maker's trailer, and every
+ * later image when the index or one of the images cannot be understood.
+ *
+ * Returns the same bytes when nothing had to be removed.
  */
-export const stripLocation = (bytes: Uint8Array): Result.Result<Uint8Array, WriteError> => {
+export const stripLocation = (bytes: Uint8Array): Result.Result<Uint8Array, WriteError> =>
+  withoutLocation(
+    bytes,
+    Option.some((image) => Result.getSuccess(withoutLocation(image, Option.none()))),
+  );
+
+// Without `cleanImage`, later images are removed: one inside another is never
+// kept, so a crafted file cannot nest them without end.
+const withoutLocation = (
+  bytes: Uint8Array,
+  cleanImage: Option.Option<Containers.CleanImage>,
+): Result.Result<Uint8Array, WriteError> => {
   const found = Containers.find(bytes);
   // Setting a block replaces every copy of it, so duplicates are never kept.
   const rewriteAll = Containers.hasDuplicates(bytes);
@@ -196,7 +213,12 @@ export const stripLocation = (bytes: Uint8Array): Result.Result<Uint8Array, Writ
             : Containers.Change.Set({ bytes: edited }),
       }),
   });
-  return Containers.replace(bytes, { exif, xmp, extras: "removeLocation" });
+  return Containers.replace(bytes, {
+    exif,
+    xmp,
+    extras: "removeLocation",
+    cleanImage,
+  });
 };
 
 // --- editing -------------------------------------------------------------------

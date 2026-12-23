@@ -4,6 +4,7 @@
  * WebP losslessly at quality 100. It records the transformations it is asked
  * for.
  */
+import { assert } from "@effect/vitest";
 import sharp, { type Sharp } from "sharp";
 import type {
   ImagesBinding,
@@ -54,7 +55,7 @@ const transformer = (
     log.push(options);
     return transformer(input, [...steps, options], log);
   },
-  output: async ({ format, quality = 85 }) => {
+  output: async ({ format, quality = 85, anim = true }) => {
     // `.rotate()` with no angle applies the EXIF orientation, as Cloudflare does.
     // Each step is its own pipeline, as Cloudflare applies them in order.
     const image = await steps.reduce(
@@ -67,6 +68,9 @@ const transformer = (
         .png()
         .toBuffer(),
     );
+    // Cloudflare keeps every frame unless told not to, which this cannot stand in for.
+    const { pages = 1 } = await sharp(await input).metadata();
+    assert.isFalse(anim && pages > 1, "asked for an animation");
     const bytes = await encode(sharp(image), format, quality);
     return { image: () => streamOf(bytes), contentType: () => format };
   },

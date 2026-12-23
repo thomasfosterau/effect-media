@@ -1,5 +1,6 @@
 // Regenerates the committed fixtures with sharp: `vp run fixtures` here. The
 // outputs are committed so that every backend tests against the same bytes.
+import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import sharp, { type Sharp } from "sharp";
 
@@ -47,13 +48,15 @@ await writeFile(
 // Orientation fixtures: upright, the quadrants are red, green / blue, white.
 // Each file stores the pixels that its orientation turns upright: EXIF in the
 // JPEGs, the container's rotation and mirroring in the AVIFs.
-const upright = Buffer.from(
-  Array.from({ length: 32 * 64 }, (_, i) => {
-    const x = i % 64;
-    const y = Math.floor(i / 64);
-    return x < 32 ? (y < 16 ? [255, 0, 0] : [0, 0, 255]) : y < 16 ? [0, 255, 0] : [255, 255, 255];
-  }).flat(),
-);
+type Rgb = readonly [number, number, number];
+const quadrants = (topLeft: Rgb, topRight: Rgb, bottomLeft: Rgb, bottomRight: Rgb) =>
+  Buffer.from(
+    Array.from({ length: 32 * 64 }, (_, i) => {
+      const [left, right] = i < 16 * 64 ? [topLeft, topRight] : [bottomLeft, bottomRight];
+      return i % 64 < 32 ? left : right;
+    }).flat(),
+  );
+const upright = quadrants([255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]);
 const raw = (data: Buffer, width: number, height: number) =>
   sharp(data, { raw: { width, height, channels: 3 } });
 const step = async (
@@ -93,3 +96,49 @@ for (const [orientation, ops] of toStored) {
     .toBuffer();
   await writeFile(out(`orientation-${orientation}.avif`), avif);
 }
+
+// Colour fixtures: four sRGB patches, stored as Display P3 numbers with the
+// profile that says so. Read as sRGB they would come out visibly duller.
+const patches = quadrants([220, 40, 30], [30, 190, 60], [40, 60, 210], [230, 200, 40]);
+const p3 = () => raw(patches, 64, 32).withIccProfile("p3");
+await writeFile(
+  out("display-p3.jpg"),
+  await p3().jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer(),
+);
+await writeFile(out("display-p3.png"), await p3().png().toBuffer());
+await writeFile(out("display-p3.webp"), await p3().webp({ lossless: true }).toBuffer());
+await writeFile(out("display-p3.avif"), await p3().avif({ lossless: true }).toBuffer());
+
+// The same pixels described by colour codes in place of the profile: sharp
+// writes `nclx` with BT.709 primaries (1), changed here to Display P3's (12).
+const stored = await sharp(await p3().png().toBuffer(), { ignoreIcc: true })
+  .raw()
+  .toBuffer();
+const coded = await raw(stored, 64, 32).avif({ lossless: true }).toBuffer();
+coded.writeUInt16BE(12, coded.indexOf("colrnclx") + 8);
+await writeFile(out("display-p3-nclx.avif"), coded);
+
+// Animations: a red, a green and a blue frame. sharp writes no APNG or AVIF
+// sequence, so those come from ffmpeg, which needs libaom.
+const frames = await Promise.all(
+  ["#ff0000", "#00ff00", "#0000ff"].map((background) =>
+    sharp({ create: { width: 32, height: 32, channels: 3, background } })
+      .png()
+      .toBuffer(),
+  ),
+);
+const animation = () => sharp(frames, { join: { animated: true } });
+await writeFile(out("animated.gif"), await animation().gif().toBuffer());
+await writeFile(out("animated.webp"), await animation().webp({ lossless: true }).toBuffer());
+const ffmpeg = (...output: ReadonlyArray<string>) =>
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-y",
+    "-i",
+    out("animated.gif").pathname,
+    "-pix_fmt",
+    ...output,
+  ]);
+ffmpeg("rgb24", "-plays", "0", "-f", "apng", out("animated.png").pathname);
+ffmpeg("yuv444p", "-c:v", "libaom-av1", "-crf", "10", out("animated.avif").pathname);
