@@ -2,6 +2,7 @@
 // or remove them without decoding the image.
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
+import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Result from "effect/Result";
@@ -27,6 +28,7 @@ import { findBox, boxes, type Box } from "./isobmff.ts";
 import { jpegSegments, primaryEnd, type Segment } from "./jpeg.ts";
 import * as Mpf from "./mpf.ts";
 import { scan } from "./scan.ts";
+import * as Tiff from "./tiff.ts";
 import { EXIF_HEADER, TIFF_BIG, TIFF_LITTLE } from "./tiff.ts";
 
 export type WriteError = EncodeError | UnsupportedFormat | UnsupportedOperation;
@@ -820,12 +822,30 @@ const unsupported = (bytes: Uint8Array, detail: string): UnsupportedOperation =>
 
 const nothing: Found = { exif: Option.none(), xmp: Option.none() };
 
+// TIFF's XMP is a tag of its first directory, inside the EXIF structure.
+const XMP_TAG = 0x02bc;
+
+const findTiff = (bytes: Uint8Array): Found => ({
+  exif: Option.some(bytes),
+  xmp: Tiff.parse(bytes).pipe(
+    Option.flatMap(({ directories }) => HashMap.get(directories, "ifd0")),
+    Option.flatMap(HashMap.get(XMP_TAG)),
+    Option.map(
+      Tiff.Value.$match({
+        Bytes: (value) => Option.some(value.bytes),
+        Numbers: ({ values }) => Option.some(Uint8Array.from(values)),
+        Rationals: () => Option.none(),
+        Text: () => Option.none(),
+      }),
+    ),
+  ),
+});
+
 const finders = {
   jpeg: findJpeg,
   png: findPng,
   webp: findWebp,
-  // TIFF's XMP is a tag of its first directory, inside the EXIF structure.
-  tiff: (bytes) => ({ exif: Option.some(bytes), xmp: Option.none() }),
+  tiff: findTiff,
   isobmff: findHeif,
   "jxl-container": findJxl,
   "jxl-codestream": () => nothing,
