@@ -899,31 +899,28 @@ export const replace = (
 const moreThanOne = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
 
 export const hasDuplicates = (bytes: Uint8Array): boolean =>
-  Option.match(containerOf(bytes), {
-    onNone: () => false,
-    onSome: (container) => {
-      if (container === "jpeg") {
-        return Option.exists(
-          jpegSegments(bytes),
-          ({ segments }) =>
-            moreThanOne(segments.map((s) => isExifSegment(bytes, s))) ||
-            moreThanOne(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
-        );
-      }
-      if (container === "png") {
-        const { chunks } = pngChunks(bytes);
-        return (
-          moreThanOne(chunks.map((c) => c.type === "eXIf")) ||
-          moreThanOne(chunks.map((c) => isXmpChunk(bytes, c)))
-        );
-      }
-      if (container === "webp") {
-        const chunks = webpChunks(bytes);
-        return (
-          moreThanOne(chunks.map((c) => c.type === "EXIF")) ||
-          moreThanOne(chunks.map((c) => c.type === "XMP "))
-        );
-      }
-      return false;
-    },
+  Option.exists(containerOf(bytes), (container) => {
+    if (container === "jpeg") {
+      return Option.exists(
+        jpegSegments(bytes),
+        ({ segments }) =>
+          moreThanOne(segments.map((s) => isExifSegment(bytes, s))) ||
+          moreThanOne(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
+      );
+    }
+    if (container === "png") {
+      const { chunks } = pngChunks(bytes);
+      return (
+        moreThanOne(chunks.map((c) => c.type === "eXIf")) ||
+        moreThanOne(chunks.map((c) => isXmpChunk(bytes, c)))
+      );
+    }
+    if (container === "webp") {
+      const chunks = webpChunks(bytes);
+      return (
+        moreThanOne(chunks.map((c) => c.type === "EXIF")) ||
+        moreThanOne(chunks.map((c) => c.type === "XMP "))
+      );
+    }
+    return false;
   });

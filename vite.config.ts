@@ -1,5 +1,6 @@
 import { recommended } from "@effect/tsgo/oxlint-presets";
 import effect from "@enfect/oxlint";
+import * as Record from "effect/Record";
 import { defineConfig } from "vite-plus";
 
 /** The Oxlint config shape the presets share, named without depending on `oxlint` directly. */
@@ -8,15 +9,12 @@ type OxlintConfig = typeof recommended;
 /** `config` with every `warn` raised to `error`: this repository has no warn tier, since `vp check` passes on warnings. */
 const atError = (config: OxlintConfig): OxlintConfig => ({
   ...config,
-  rules: Object.fromEntries(
-    Object.entries(config.rules ?? {}).map(([rule, setting]) => [
-      rule,
-      setting === "warn"
-        ? "error"
-        : Array.isArray(setting) && setting[0] === "warn"
-          ? ["error", ...setting.slice(1)]
-          : setting,
-    ]),
+  rules: Record.map(config.rules ?? {}, (setting) =>
+    setting === "warn"
+      ? "error"
+      : Array.isArray(setting) && setting[0] === "warn"
+        ? ["error", ...setting.slice(1)]
+        : setting,
   ),
 });
 
