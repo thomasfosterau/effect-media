@@ -1,5 +1,20 @@
 # @thomasfosterau/effect-media-cloudflare
 
+## 0.4.0
+
+### Minor Changes
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - **Breaking:** an animated GIF, WebP, PNG or AVIF now fails with `UnsupportedOperation` instead of silently losing every frame but the first. Pass `{ animated: "firstFrame" }` as the last argument of `Image.decode`, `process`, `variants` or a backend's `thumbnail` to keep the first frame. `Encoded.frameCount` counts the frames without decoding.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `EncodeOptions` gains `progressive` (JPEG), `effort` from 1 to 10 (WebP and AVIF) and `chromaSubsampling` (JPEG and AVIF). The sharp and WebAssembly backends honour them; the Cloudflare one, and any format without the setting, fails with an `EncodeError` that names it. `encodeWith` takes the settings a backend honours, and refuses the rest.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Image.thumbnail` turns, shrinks and encodes an image through whichever backend is provided. sharp and Cloudflare Images do it in one step without the full-size pixels, through the new optional `ImageBackend.thumbnail`; other backends decode and resize. On Cloudflare, a thumbnail now accepts a source up to 100 megapixels rather than up to `Limits.maxPixels`, since the Worker never holds its pixels.
+
+### Patch Changes
+
+- Updated dependencies [[`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7), [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7), [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7), [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa), [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7), [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa), [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7), [`2317844`](https://github.com/thomasfosterau/effect-media/commit/2317844fbd9253f5a9c387dbb52c6a545fa07c03), [`200b257`](https://github.com/thomasfosterau/effect-media/commit/200b257151335f55232005f02f233b522cf63abd)]:
+  - @thomasfosterau/effect-media@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes
