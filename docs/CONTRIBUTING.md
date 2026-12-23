@@ -72,3 +72,4 @@ Both need a `GITHUB_TOKEN` with admin access to this repository, and `CLOUDFLARE
 ### Tests
 
 - Test logic, edge cases and regressions; don't test what the type system already enforces, or trivial code.
+- `packages/effect-media/tests/Fuzz.test.ts` feeds the parsers seeded mutations of valid input and lists the seeds that fail: add a new parser to it, and run it for longer after changing one (`FUZZ_RUNS=20000`). A bug it finds gets a test of its own.
