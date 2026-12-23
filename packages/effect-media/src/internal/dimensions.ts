@@ -6,7 +6,9 @@ import * as Option from "effect/Option";
 import type { Orientation } from "../Exif.ts";
 import type * as MediaType from "../MediaType.ts";
 import { ascii, be16, be32, le16, le32 } from "./bytes.ts";
-import { boxes, findBox, jpegSegments, webpChunks, type Box } from "./containers.ts";
+import { webpChunks } from "./containers.ts";
+import { boxes, findBox, type Box } from "./isobmff.ts";
+import * as Jpeg from "./jpeg.ts";
 
 export interface Dimensions {
   readonly width: number;
@@ -24,18 +26,8 @@ const png = (bytes: Uint8Array): Option.Option<Dimensions> =>
 const gif = (bytes: Uint8Array): Option.Option<Dimensions> =>
   positive(le16(bytes, 6), le16(bytes, 8));
 
-// Start-of-frame markers, apart from DHT (C4), JPG (C8) and DAC (CC).
-const isStartOfFrame = (marker: number): boolean =>
-  marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-
 const jpeg = (bytes: Uint8Array): Option.Option<Dimensions> =>
-  Option.flatMap(jpegSegments(bytes), ({ segments }) =>
-    Option.flatMap(
-      Array.findFirst(segments, (segment) => isStartOfFrame(segment.marker)),
-      // Marker, length and sample precision, then the height and the width.
-      ({ start }) => positive(be16(bytes, start + 7), be16(bytes, start + 5)),
-    ),
-  );
+  Option.flatMap(Jpeg.frame(bytes), ({ width, height }) => positive(width, height));
 
 const webp = (bytes: Uint8Array): Option.Option<Dimensions> =>
   Option.flatMap(Array.head(webpChunks(bytes)), ({ type, data }) =>
@@ -159,36 +151,50 @@ interface Primary {
   readonly orientation: Orientation;
 }
 
-// The primary image's extent and the rotation and mirroring its properties
-// apply, in the order `ipma` lists them, as the EXIF orientation that does the same.
-const primary = (bytes: Uint8Array): Option.Option<Primary> =>
+interface Properties {
+  /** Every item's properties. */
+  readonly ipco: Box;
+  /** The primary image's own, in the order `ipma` lists them. */
+  readonly own: ReadonlyArray<Box>;
+}
+
+const primaryPropertiesOf = (bytes: Uint8Array): Option.Option<Properties> =>
   Option.flatMap(findBox(bytes, 0, bytes.length, "meta"), (meta) =>
     Option.flatMap(findBox(bytes, meta.start + 4, meta.end, "iprp"), (iprp) =>
-      Option.flatMap(findBox(bytes, iprp.start, iprp.end, "ipco"), (ipco) =>
-        Option.map(largestExtent(bytes, ipco), (extent) => {
-          const properties = boxes(bytes, ipco.start, ipco.end);
-          const indices = Option.getOrElse(
-            Option.map(
-              Option.all({
-                item: primaryItem(bytes, meta),
-                ipma: findBox(bytes, iprp.start, iprp.end, "ipma"),
-              }),
-              ({ item, ipma }) => propertiesOf(bytes, ipma, item),
-            ),
-            () => [],
-          );
-          const matrix = Array.reduce<number, Matrix>(indices, MATRIX[1], (sum, index) =>
-            Option.match(
-              Option.flatMap(Option.fromUndefinedOr(properties[index - 1]), (property) =>
-                transformOf(bytes, property),
-              ),
-              { onNone: () => sum, onSome: (o) => then(sum, MATRIX[o]) },
-            ),
-          );
-          return { extent, orientation: orientationOf(matrix) };
-        }),
-      ),
+      Option.map(findBox(bytes, iprp.start, iprp.end, "ipco"), (ipco) => {
+        const all = boxes(bytes, ipco.start, ipco.end);
+        const indices = Option.match(
+          Option.all({
+            item: primaryItem(bytes, meta),
+            ipma: findBox(bytes, iprp.start, iprp.end, "ipma"),
+          }),
+          { onNone: () => [], onSome: ({ item, ipma }) => propertiesOf(bytes, ipma, item) },
+        );
+        return {
+          ipco,
+          own: Array.getSomes(indices.map((index) => Option.fromUndefinedOr(all[index - 1]))),
+        };
+      }),
     ),
+  );
+
+/** The properties an AVIF or HEIF gives its primary image, such as its colour (`colr`). */
+export const primaryProperties = (bytes: Uint8Array): ReadonlyArray<Box> =>
+  Option.match(primaryPropertiesOf(bytes), { onNone: () => [], onSome: ({ own }) => own });
+
+// The primary image's extent and the rotation and mirroring its properties
+// apply, in order, as the EXIF orientation that does the same.
+const primary = (bytes: Uint8Array): Option.Option<Primary> =>
+  Option.flatMap(primaryPropertiesOf(bytes), ({ ipco, own }) =>
+    Option.map(largestExtent(bytes, ipco), (extent) => {
+      const matrix = Array.reduce<Box, Matrix>(own, MATRIX[1], (sum, property) =>
+        Option.match(transformOf(bytes, property), {
+          onNone: () => sum,
+          onSome: (o) => then(sum, MATRIX[o]),
+        }),
+      );
+      return { extent, orientation: orientationOf(matrix) };
+    }),
   );
 
 // Decoders apply the container's rotation, so the decoded size has it applied.

@@ -594,3 +594,48 @@ export const unpremultiply = (data: Uint8Array): Uint8Array => {
   }
   return data;
 };
+
+/** A 3×3 matrix, row by row. */
+export type ColourMatrix = readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+// sRGB bytes by linear light. Fine enough that the steepest part of the curve,
+// near black, is off by less than a quarter of a level.
+const ENCODE_STEPS = 16_384;
+const encodeSrgb = Uint8Array.from({ length: ENCODE_STEPS + 1 }, (_, i) => {
+  const c = i / ENCODE_STEPS;
+  return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
+});
+
+const toSrgbByte = (linear: number): number =>
+  encodeSrgb[Math.round(Math.min(1, Math.max(0, linear)) * ENCODE_STEPS)] ?? 0;
+
+/**
+ * Converts RGBA pixels in place to sRGB: `curves` give the linear light of each
+ * byte value, by channel, and `matrix` takes linear light to linear sRGB. Alpha
+ * is kept.
+ */
+export const convertColours = (
+  rgba: Uint8Array,
+  curves: readonly [Float64Array, Float64Array, Float64Array],
+  matrix: ColourMatrix,
+): void => {
+  const [red, green, blue] = curves;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const r = red[rgba[i] ?? 0] ?? 0;
+    const g = green[rgba[i + 1] ?? 0] ?? 0;
+    const b = blue[rgba[i + 2] ?? 0] ?? 0;
+    rgba[i] = toSrgbByte(matrix[0] * r + matrix[1] * g + matrix[2] * b);
+    rgba[i + 1] = toSrgbByte(matrix[3] * r + matrix[4] * g + matrix[5] * b);
+    rgba[i + 2] = toSrgbByte(matrix[6] * r + matrix[7] * g + matrix[8] * b);
+  }
+};

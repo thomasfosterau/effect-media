@@ -69,9 +69,13 @@ export default defineConfig({
         rules: { "effect/imperative-loops": "off" },
       },
       {
-        // Per-pixel loops over byte buffers: an `Array` pipeline here would
-        // allocate for every pixel.
-        files: ["packages/*/src/internal/kernels.ts", "packages/*/src/internal/png.ts"],
+        // Per-pixel and per-bit loops over byte buffers: an `Array` pipeline
+        // here would allocate for every one.
+        files: [
+          "packages/*/src/internal/kernels.ts",
+          "packages/*/src/internal/png.ts",
+          "packages/*/src/internal/inflate.ts",
+        ],
         rules: { "effect/imperative-loops": "off" },
       },
       {
@@ -81,10 +85,19 @@ export default defineConfig({
         rules: { "effect/use-filesystem-service": "off", "effect/avoid-sync-fs": "off" },
       },
       {
+        // Compares the decompressor with zlib itself, at every block type.
+        files: ["packages/effect-media/tests/Inflate.test.ts"],
+        rules: { "effect/avoid-node-imports": "off" },
+      },
+      {
         // One-off Node scripts, such as the fixture generator: plain
         // sequential code reads best.
         files: ["packages/*/scripts/**"],
-        rules: { "effect/imperative-loops": "off", "no-await-in-loop": "off" },
+        rules: {
+          "effect/imperative-loops": "off",
+          "effect/use-command-executor-service": "off",
+          "no-await-in-loop": "off",
+        },
       },
       {
         // `Data.TaggedEnum` cases with no fields are empty objects by design.

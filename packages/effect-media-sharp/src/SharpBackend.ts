@@ -8,11 +8,14 @@ import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import type * as Image from "@thomasfosterau/effect-media/Image";
 import {
   ImageBackend,
+  checkAnimation,
   quality,
   encodeWith,
+  toSrgb,
   tryApply,
   tryDecode,
   unsupported,
+  type DecodeOptions,
   type EncodeOptions,
   type Encoders,
 } from "@thomasfosterau/effect-media/ImageBackend";
@@ -120,6 +123,8 @@ const rasterOf = (image: Encoded.EncodedImage, decoded: Output) =>
           reason: `libvips returned ${decoded.info.channels} channels, not RGBA`,
         }),
     ),
+    // libvips applies ICC profiles, but ignores colour codes.
+    Effect.flatMap((raster) => toSrgb(name, image, raster, { icc: "converted" })),
   );
 
 const decode = (image: Encoded.EncodedImage) =>
@@ -215,12 +220,14 @@ const isEdge = (edge: number): boolean => Number.isInteger(edge) && edge > 0;
  *
  * Opt-in: the pixels differ slightly from `Image.process` with `autoOrient` and
  * `resize`, and from what other backends produce. The declared size is still
- * checked before anything is decoded.
+ * checked before anything is decoded, and an animated image is refused unless
+ * `decodeOptions` ask for its first frame.
  */
 export const thumbnail = (
   bytes: Uint8Array,
   size: ThumbnailSize,
   options: EncodeOptions,
+  decodeOptions?: DecodeOptions,
 ): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
   Effect.gen(function* () {
     if (!isEdge(size.width) || (size.height !== undefined && !isEdge(size.height))) {
@@ -231,6 +238,7 @@ export const thumbnail = (
       });
     }
     const image = yield* Encoded.fromBytes(bytes);
+    yield* checkAnimation(name, image, decodeOptions);
     const maxPixels = yield* readable(image);
     const decoded = yield* tryDecode(name, image, () =>
       toRgba(

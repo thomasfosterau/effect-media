@@ -64,6 +64,18 @@ describe("MediaType", () => {
       assert.deepStrictEqual(sniffed(ftyp("qt  ")), Option.some("video/quicktime"));
     });
 
+    it("does not guess at an ISO media file with unknown brands", () => {
+      assert.deepStrictEqual(sniffed(ftyp("dash", "msdh")), Option.some("video/mp4"));
+      assert.deepStrictEqual(sniffed(ftyp("3gp5")), Option.some("video/mp4"));
+      assert.deepStrictEqual(sniffed(ftyp("zzzz", "iso6")), Option.some("video/mp4"));
+      assert.isTrue(Option.isNone(sniffed(ftyp("zzzz", "yyyy"))));
+      // Canon's CR3 is a photo that also claims to be `isom`.
+      assert.deepStrictEqual(
+        sniffed(ftyp("crx ", "crx ", "isom")),
+        Option.some("image/x-canon-cr3"),
+      );
+    });
+
     it("recognises SVG after an XML declaration and comments", () => {
       assert.deepStrictEqual(
         sniffed(

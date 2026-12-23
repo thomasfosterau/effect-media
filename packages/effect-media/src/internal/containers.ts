@@ -3,6 +3,7 @@
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Result from "effect/Result";
 import { EncodeError, UnsupportedFormat, UnsupportedOperation } from "../MediaError.ts";
 import * as MediaType from "../MediaType.ts";
@@ -22,6 +23,9 @@ import {
   toLe32,
 } from "./bytes.ts";
 import * as Iptc from "./iptc.ts";
+import { findBox, boxes, type Box } from "./isobmff.ts";
+import { jpegSegments, primaryEnd, type Segment } from "./jpeg.ts";
+import * as Mpf from "./mpf.ts";
 import { scan } from "./scan.ts";
 import { EXIF_HEADER, TIFF_BIG, TIFF_LITTLE } from "./tiff.ts";
 
@@ -40,9 +44,12 @@ export const Change = Data.taggedEnum<Change>();
  * What to do with metadata outside EXIF and XMP that can say where a photo was
  * taken: a JPEG's IPTC-IIM (the Photoshop APP13 segment), and whatever follows
  * the primary image (MPF secondary images, maker trailers), which can carry
- * EXIF of its own. Other containers have none of these.
+ * EXIF of its own. `removeLocation` keeps the images the MPF index lists, once
+ * `cleanImage` has cleaned them. Other containers have none of these.
  */
 export type Extras = "keep" | "removeLocation" | "remove";
+
+export type CleanImage = (image: Uint8Array) => Option.Option<Uint8Array>;
 
 /** EXIF is a TIFF structure without its `Exif\0\0` header; XMP is a serialized packet. */
 export interface Changes {
@@ -50,6 +57,11 @@ export interface Changes {
   readonly xmp: Change;
   /** `keep` unless given. */
   readonly extras?: Extras;
+  /**
+   * Removes the location from an image after the primary one, or `None` when it
+   * cannot. Without it those images are removed.
+   */
+  readonly cleanImage?: Option.Option<CleanImage>;
 }
 
 /** The metadata found in a file. An XMP packet that cannot be read, such as a compressed one, is `Some(None)`. */
@@ -92,12 +104,6 @@ const setBytes = (change: Change): Option.Option<Uint8Array> =>
 
 // --- JPEG ------------------------------------------------------------------------
 
-export interface Segment {
-  readonly marker: number;
-  readonly start: number;
-  readonly end: number;
-}
-
 const XMP_HEADER = [...asciiBytes("http://ns.adobe.com/xap/1.0/"), 0];
 const XMP_EXTENSION_HEADER = [...asciiBytes("http://ns.adobe.com/xmp/extension/"), 0];
 
@@ -112,20 +118,8 @@ const isXmpSegment = (bytes: Uint8Array, segment: Segment): boolean =>
 
 const MAX_SEGMENT = 0xffff;
 
-const MPF_HEADER = [...asciiBytes("MPF"), 0];
-
-const isMpfSegment = (bytes: Uint8Array, segment: Segment): boolean =>
-  segment.marker === 0xe2 && startsWith(bytes, MPF_HEADER, segment.start + 4);
-
 const isPhotoshopSegment = (bytes: Uint8Array, segment: Segment): boolean =>
   segment.marker === 0xed && Iptc.isPhotoshop(bytes.subarray(segment.start + 4, segment.end));
-
-// The entropy-coded data stuffs every 0xFF it holds, so the first EOI after the
-// scan starts ends the primary image; anything after it is another image or a trailer.
-const primaryEnd = (bytes: Uint8Array, scanAt: number): number => {
-  const eoi = bytes.findIndex((byte, i) => i > scanAt && byte === 0xff && bytes[i + 1] === 0xd9);
-  return eoi === -1 ? bytes.length : eoi + 2;
-};
 
 // What `extras` does to a segment: keep it, drop it, or replace it.
 const extraChange = (
@@ -136,8 +130,9 @@ const extraChange = (
   if (extras === "keep") {
     return "keep";
   }
-  if (isMpfSegment(bytes, segment)) {
-    // Its offsets point at the images after the primary, which go too.
+  if (Mpf.isMpf(bytes, segment)) {
+    // Its offsets point at the images after the primary, which go too. Where
+    // they stay, `replaceJpeg` updates it.
     return "drop";
   }
   if (!isPhotoshopSegment(bytes, segment)) {
@@ -158,40 +153,100 @@ const extraChange = (
   });
 };
 
-// Whether `extras` would change anything in a JPEG.
-const changesExtras = (bytes: Uint8Array, extras: Extras): boolean =>
-  Option.exists(
-    jpegSegments(bytes),
-    ({ segments, scanAt }) =>
-      primaryEnd(bytes, scanAt) < bytes.length ||
-      segments.some((segment) => extraChange(bytes, segment, extras) !== "keep"),
-  );
+/** The images kept after the primary one, and the index that lists them. */
+interface Secondary {
+  readonly segment: Segment;
+  readonly index: Mpf.Index;
+  /** What follows the primary image: each image at its old distance from it, cleaned. */
+  readonly tail: Uint8Array;
+}
 
-// The marker segments before the start of scan, and where the scan starts.
-export const jpegSegments = (
+// Keeps the images the MPF index lists, cleaned, and drops everything else after
+// the primary image. Each keeps its length, padded after its end marker, because
+// XMP records a gain map's length too. `None`, to remove them all, unless every
+// image is where the index says and can be cleaned.
+const secondaryImages = (
   bytes: Uint8Array,
-): Option.Option<{ readonly segments: ReadonlyArray<Segment>; readonly scanAt: number }> => {
-  const segments: Array<Segment> = [];
-  return Option.map(
-    scan(2, (at) => {
-      if (at + 4 > bytes.length || bytes[at] !== 0xff) {
-        return Option.none();
-      }
-      const marker = bytes[at + 1] ?? 0;
-      if (marker === 0xff) {
-        // A fill byte before the marker.
-        return at + 1;
-      }
-      if (marker === 0xda) {
-        return Option.some(at);
-      }
-      const end = at + 2 + be16(bytes, at + 2);
-      segments.push({ marker, start: at, end });
-      return marker === 0xd9 ? Option.none() : end;
-    }),
-    (scanAt) => ({ segments, scanAt }),
-  );
+  segments: ReadonlyArray<Segment>,
+  from: number,
+  cleanImage: CleanImage,
+): Option.Option<Secondary> => {
+  const [segment, ...others] = segments.filter((s) => Mpf.isMpf(bytes, s));
+  if (segment === undefined || Array.isReadonlyArrayNonEmpty(others)) {
+    return Option.none();
+  }
+  return Option.flatMap(Mpf.read(bytes, segment), (index) => {
+    const images = Array.sort(
+      index.images,
+      Order.mapInput(Order.Number, (image: { readonly start: number }) => image.start),
+    );
+    const end = images.at(-1)?.end ?? from;
+    const inOrder = images.every(
+      (image, i) => image.start >= (images[i - 1]?.end ?? from) && image.end > image.start,
+    );
+    if (!inOrder || end > bytes.length) {
+      return Option.none();
+    }
+    const tail = new Uint8Array(end - from);
+    const cleaned = images.every(({ start, end: imageEnd }) =>
+      Option.match(
+        // Metadata can only be found, and so removed, in an image that parses.
+        Option.filter(
+          Option.flatMap(jpegSegments(bytes.subarray(start, imageEnd)), () =>
+            cleanImage(bytes.subarray(start, imageEnd)),
+          ),
+          (image) => image.length <= imageEnd - start,
+        ),
+        {
+          onNone: () => false,
+          onSome: (image) => {
+            tail.set(image, start - from);
+            return true;
+          },
+        },
+      ),
+    );
+    return cleaned ? Option.some({ segment, index, tail }) : Option.none();
+  });
 };
+
+const secondaryOf = (
+  bytes: Uint8Array,
+  segments: ReadonlyArray<Segment>,
+  from: number,
+  changes: Changes,
+): Option.Option<Secondary> =>
+  changes.extras === "removeLocation"
+    ? Option.flatMap(changes.cleanImage ?? Option.none(), (cleanImage) =>
+        secondaryImages(bytes, segments, from, cleanImage),
+      )
+    : Option.none();
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+// Whether `extras` would change anything in a JPEG.
+const changesExtras = (bytes: Uint8Array, changes: Changes): boolean =>
+  Option.exists(jpegSegments(bytes), ({ segments, scanAt }) => {
+    const extras = changes.extras ?? "keep";
+    if (extras === "keep") {
+      return false;
+    }
+    const from = primaryEnd(bytes, scanAt);
+    const secondary = secondaryOf(bytes, segments, from, changes);
+    const tail = Option.match(secondary, {
+      onNone: () => new Uint8Array(),
+      onSome: (images) => images.tail,
+    });
+    return (
+      !sameBytes(tail, bytes.subarray(from)) ||
+      segments.some(
+        (segment) =>
+          !Option.exists(secondary, (images) => images.segment === segment) &&
+          extraChange(bytes, segment, extras) !== "keep",
+      )
+    );
+  });
 
 const segmentPayload = (
   bytes: Uint8Array,
@@ -238,22 +293,39 @@ const replaceJpeg = (bytes: Uint8Array, changes: Changes): Result.Result<Uint8Ar
       const leading = kept.findIndex((segment) => segment.marker !== 0xe0);
       const split = leading === -1 ? kept.length : leading;
       const extras = changes.extras ?? "keep";
+      const primaryEndsAt = extras === "keep" ? bytes.length : primaryEnd(bytes, scanAt);
+      const secondary = secondaryOf(bytes, segments, primaryEndsAt, changes);
+      const isIndex = (segment: Segment) =>
+        Option.exists(secondary, (images) => images.segment === segment);
       const range = (segment: Segment): ReadonlyArray<Uint8Array> => {
-        const change = extraChange(bytes, segment, extras);
+        const change = isIndex(segment) ? "keep" : extraChange(bytes, segment, extras);
         return change === "keep"
           ? [bytes.subarray(segment.start, segment.end)]
           : change === "drop"
             ? []
             : [change];
       };
+      const before = [Uint8Array.of(0xff, 0xd8), ...kept.slice(0, split).flatMap(range), ...added];
+      const primary = concat([
+        ...before,
+        ...kept.slice(split).flatMap(range),
+        bytes.subarray(scanAt, primaryEndsAt),
+      ]);
       return Result.succeed(
-        concat([
-          [0xff, 0xd8],
-          ...kept.slice(0, split).flatMap(range),
-          ...added,
-          ...kept.slice(split).flatMap(range),
-          bytes.subarray(scanAt, extras === "keep" ? bytes.length : primaryEnd(bytes, scanAt)),
-        ]),
+        Option.match(secondary, {
+          onNone: () => primary,
+          onSome: ({ segment, index, tail }) => {
+            const preceding = kept.slice(split, kept.indexOf(segment)).flatMap(range);
+            const segmentAt = concat([...before, ...preceding]).length;
+            const updated = Mpf.moved(bytes.subarray(segment.start, segment.end), index, {
+              segmentAt,
+              primaryLength: primary.length,
+              shift: primary.length - primaryEndsAt,
+            });
+            primary.set(updated, segmentAt);
+            return concat([primary, tail]);
+          },
+        }),
       );
     },
   });
@@ -275,7 +347,7 @@ interface Chunks {
   readonly complete: boolean;
 }
 
-const pngChunks = (bytes: Uint8Array): Chunks => {
+export const pngChunks = (bytes: Uint8Array): Chunks => {
   const chunks: Array<Chunk> = [];
   const complete = scan(8, (at) => {
     if (at + 12 > bytes.length) {
@@ -451,42 +523,6 @@ const replaceWebp = (
 };
 
 // --- ISO base media file format (HEIF, AVIF, JPEG XL) ----------------------------------
-
-export interface Box {
-  readonly type: string;
-  /** Where the box's header starts. */
-  readonly at: number;
-  /** Where the box's payload starts and ends. */
-  readonly start: number;
-  readonly end: number;
-}
-
-// The ISO base media file format boxes in `[start, end)` (ISO/IEC 14496-12, 4.2).
-export const boxes = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box> => {
-  const found: Array<Box> = [];
-  scan(start, (at) => {
-    if (at + 8 > end) {
-      return Option.none();
-    }
-    const size = be32(bytes, at);
-    const header = size === 1 ? 16 : 8;
-    const total = size === 0 ? end - at : size === 1 ? be64(bytes, at + 8) : size;
-    if (total < header || at + total > end) {
-      return Option.none();
-    }
-    found.push({ type: ascii(bytes, at + 4, 4), at, start: at + header, end: at + total });
-    return at + total;
-  });
-  return found;
-};
-
-export const findBox = (
-  bytes: Uint8Array,
-  start: number,
-  end: number,
-  type: string,
-): Option.Option<Box> =>
-  Option.fromUndefinedOr(boxes(bytes, start, end).find((box) => box.type === type));
 
 // A child of a full box, whose payload starts with 4 bytes of version and flags.
 const childBox = (bytes: Uint8Array, parent: Box, type: string): Option.Option<Box> =>
@@ -819,7 +855,7 @@ export const find = (bytes: Uint8Array): Found =>
 const nothingToChange = (bytes: Uint8Array, changes: Changes): boolean =>
   isKeep(changes.exif) &&
   isKeep(changes.xmp) &&
-  !(Option.contains(containerOf(bytes), "jpeg") && changesExtras(bytes, changes.extras ?? "keep"));
+  !(Option.contains(containerOf(bytes), "jpeg") && changesExtras(bytes, changes));
 
 /** Applies changes to an image file's metadata. */
 export const replace = (

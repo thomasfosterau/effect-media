@@ -9,7 +9,13 @@ import { dual } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Encoded from "./Encoded.ts";
 import * as Exif from "./Exif.ts";
-import { checkDeclaredSize, ImageBackend, type EncodeOptions } from "./ImageBackend.ts";
+import {
+  checkAnimation,
+  checkDeclaredSize,
+  ImageBackend,
+  type DecodeOptions,
+  type EncodeOptions,
+} from "./ImageBackend.ts";
 import * as Limits from "./Limits.ts";
 import type * as MediaError from "./MediaError.ts";
 import { isRasterImage, type RasterImage } from "./Raster.ts";
@@ -36,12 +42,18 @@ export interface Decoded {
  * Identifies the format of some bytes and decodes them. Fails with
  * `ResourceLimitExceeded` when the image holds more pixels than the current
  * {@link Limits.Limits} allow, checked from the header before decoding where
- * the format allows and on the decoded pixels otherwise.
+ * the format allows and on the decoded pixels otherwise. Fails with
+ * `UnsupportedOperation` for an animated image, unless `options` ask for its
+ * first frame.
  */
-export const decode = (bytes: Uint8Array): Effect.Effect<Decoded, ImageError, ImageBackend> =>
+export const decode = (
+  bytes: Uint8Array,
+  options?: DecodeOptions,
+): Effect.Effect<Decoded, ImageError, ImageBackend> =>
   Effect.gen(function* () {
     const encoded = yield* Encoded.fromBytes(bytes);
     const backend = yield* ImageBackend;
+    yield* checkAnimation(backend.name, encoded, options);
     yield* checkDeclaredSize(backend.name, encoded);
     const raster = yield* backend.decode(encoded);
     yield* Limits.ensurePixels(raster, { backend: backend.name, mediaType: encoded.mediaType });
@@ -99,9 +111,10 @@ export const process = (
   bytes: Uint8Array,
   pipeline: Transform.Pipeline,
   options: EncodeOptions,
+  decodeOptions?: DecodeOptions,
 ): Effect.Effect<Encoded.EncodedImage, ImageError, ImageBackend> =>
   Effect.gen(function* () {
-    const { raster, orientation } = yield* decode(bytes);
+    const { raster, orientation } = yield* decode(bytes, decodeOptions);
     const transformed = yield* transform(raster, pipeline, orientation);
     return yield* encode(transformed, options);
   });
@@ -115,13 +128,14 @@ export const variants = <
 >(
   bytes: Uint8Array,
   list: ReadonlyArray<V>,
+  decodeOptions?: DecodeOptions,
 ): Effect.Effect<
   ReadonlyArray<{ readonly variant: V; readonly image: Encoded.EncodedImage }>,
   ImageError,
   ImageBackend
 > =>
   Effect.gen(function* () {
-    const { raster, orientation } = yield* decode(bytes);
+    const { raster, orientation } = yield* decode(bytes, decodeOptions);
     const backend = yield* ImageBackend;
     const limits = yield* Limits.Limits;
     // Planning is pure, so every pipeline is checked before any pixels move.

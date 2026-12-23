@@ -116,6 +116,22 @@ describe("Color", () => {
       });
     });
 
+    it("fails, rather than throwing, on a number too large to represent", () => {
+      ["oklch(7 1 1e990)", "color(srgb 1e400% 0 0)", "rgb(0 0 0 / 1e999)"].forEach((input) => {
+        assert.isTrue(Result.isFailure(Color.parse(input)), input);
+      });
+    });
+
+    it("takes time in proportion to the input's length", () => {
+      const run = 200_000;
+      const started = performance.now();
+      [`rgba(1${" ".repeat(run)}0%,20%)`, `rgb(${"1".repeat(run)}x 0 0)`].forEach((input) => {
+        assert.isTrue(Result.isFailure(Color.parse(input)));
+      });
+      // Quadratic matching takes well over ten seconds here.
+      assert.isBelow(performance.now() - started, 2000);
+    });
+
     // Opaque colours format without a slash alpha, so check alpha = 1 on every run too.
     it.prop("round-trips through format", [Unit, Unit, Unit, Unit], ([r, g, b, a]) => {
       [a, 1].forEach((alpha) => {

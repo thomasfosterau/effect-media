@@ -5,6 +5,7 @@
 import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Raw from "./internal/raw.ts";
 
 /** A media type such as `image/png`, lower-cased and without parameters. */
 export const MediaType = Schema.String.pipe(
@@ -45,6 +46,19 @@ export const imageFormatMediaType = {
   webp: known("image/webp"),
 } as const satisfies Record<ImageFormat, MediaType>;
 
+/**
+ * The media types of camera RAW files, by format. They have no registered types,
+ * so these are the names in common use. No backend decodes them;
+ * `Encoded.embeddedPreview` gives the JPEG the camera stored inside.
+ */
+export const rawMediaType = {
+  arw: known("image/x-sony-arw"),
+  cr2: known("image/x-canon-cr2"),
+  cr3: known("image/x-canon-cr3"),
+  dng: known("image/x-adobe-dng"),
+  nef: known("image/x-nikon-nef"),
+} as const satisfies Record<Raw.RawFormat, MediaType>;
+
 const extensions: ReadonlyArray<readonly [string, MediaType]> = [
   ["avif", imageFormatMediaType.avif],
   ["bmp", imageFormatMediaType.bmp],
@@ -59,6 +73,11 @@ const extensions: ReadonlyArray<readonly [string, MediaType]> = [
   ["tif", imageFormatMediaType.tiff],
   ["tiff", imageFormatMediaType.tiff],
   ["webp", imageFormatMediaType.webp],
+  ["arw", rawMediaType.arw],
+  ["cr2", rawMediaType.cr2],
+  ["cr3", rawMediaType.cr3],
+  ["dng", rawMediaType.dng],
+  ["nef", rawMediaType.nef],
   ["flac", known("audio/flac")],
   ["mp3", known("audio/mpeg")],
   ["m4a", known("audio/mp4")],
@@ -118,11 +137,17 @@ const startsWith = (bytes: Uint8Array, signature: ReadonlyArray<number>, offset 
 const AVIF_BRANDS: ReadonlyArray<string> = ["avif", "avis"];
 const HEIF_BRANDS: ReadonlyArray<string> = ["heic", "heix", "heim", "heis", "mif1", "msf1"];
 
-// Major brands of non-image ISO files that are not plain MP4 video.
+// Major brands that settle the type whatever the compatible brands say.
 const MAJOR_BRANDS: ReadonlyArray<readonly [string, MediaType]> = [
+  // Canon's CR3, which also lists `isom`.
+  ["crx ", rawMediaType.cr3],
   ["qt  ", known("video/quicktime")],
   ["M4A ", known("audio/mp4")],
 ];
+
+// Brands of MP4 files, including their streaming (DASH, CMAF), Flash, Sony and 3GPP variants.
+const MP4_BRAND =
+  /^(?:iso[m2-9a-c]|mp4[12]|mp71|avc1|hvc1|hev1|av01|dash|msdh|cmf[c2fs]|M4V[ HP]|F4V |f4v |MSNV|XAVC|mmp4|NDS[CHMPSX]|3g[2egprs][\w ])$/;
 
 const sniffIsoBmff = (bytes: Uint8Array): Option.Option<MediaType> => {
   if (bytes.length < 12 || ascii(bytes, 4, 4) !== "ftyp") {
@@ -143,7 +168,11 @@ const sniffIsoBmff = (bytes: Uint8Array): Option.Option<MediaType> => {
   if (hasBrand(HEIF_BRANDS)) return Option.some(imageFormatMediaType.heif);
   return Array.findFirst(MAJOR_BRANDS, ([brand]) => brand === major).pipe(
     Option.map(([, mediaType]) => mediaType),
-    Option.orElseSome(() => known("video/mp4")),
+    Option.orElse(() =>
+      brands.some((brand) => MP4_BRAND.test(brand))
+        ? Option.some(known("video/mp4"))
+        : Option.none(),
+    ),
   );
 };
 
@@ -181,8 +210,6 @@ const SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean, MediaT
   [textAt("GIF87a"), imageFormatMediaType.gif],
   [textAt("GIF89a"), imageFormatMediaType.gif],
   [riff("WEBP"), imageFormatMediaType.webp],
-  [bytesAt([0x49, 0x49, 0x2a, 0x00]), imageFormatMediaType.tiff],
-  [bytesAt([0x4d, 0x4d, 0x00, 0x2a]), imageFormatMediaType.tiff],
   [(bytes) => textAt("BM")(bytes) && bytes.length >= 14, imageFormatMediaType.bmp],
   [bytesAt([0xff, 0x0a]), imageFormatMediaType.jxl],
   [
@@ -199,13 +226,28 @@ const SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean, MediaT
   [bytesAt([0x1a, 0x45, 0xdf, 0xa3]), known("video/webm")],
 ];
 
+// Most RAW formats are TIFF files, told apart by their tags.
+const sniffTiff = (bytes: Uint8Array): Option.Option<MediaType> =>
+  Raw.isTiff(bytes)
+    ? Option.some(
+        Option.match(Raw.tiffFormat(bytes), {
+          onNone: () => imageFormatMediaType.tiff,
+          onSome: (format) => rawMediaType[format],
+        }),
+      )
+    : Option.none();
+
 /**
  * Identifies a media type from a file's first bytes (its "magic number"). Pass
- * at least the first 32 bytes; for SVG, up to the first kilobyte helps.
+ * at least the first 32 bytes; for SVG, up to the first kilobyte helps. Telling
+ * a camera RAW file (DNG, NEF, ARW) from a plain TIFF needs its first image
+ * directory, so pass the whole file where one may turn up. `None` for an ISO
+ * media file whose brands are not known.
  */
 export const sniff = (bytes: Uint8Array): Option.Option<MediaType> =>
   Array.findFirst(SIGNATURES, ([matches]) => matches(bytes)).pipe(
     Option.map(([, mediaType]) => mediaType),
+    Option.orElse(() => sniffTiff(bytes)),
     Option.orElse(() => sniffIsoBmff(bytes)),
     Option.orElse(() => sniffText(bytes)),
   );

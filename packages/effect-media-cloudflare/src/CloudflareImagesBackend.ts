@@ -8,12 +8,14 @@ import * as Exif from "@thomasfosterau/effect-media/Exif";
 import type * as Image from "@thomasfosterau/effect-media/Image";
 import {
   ImageBackend,
+  checkAnimation,
   checkDeclaredSize,
   encodeWith,
   quality,
   tryApply,
   tryDecode,
   unsupported,
+  type DecodeOptions,
   type EncodeOptions,
   type Encoders,
 } from "@thomasfosterau/effect-media/ImageBackend";
@@ -54,6 +56,8 @@ export interface ImageTransformer {
   output(options: {
     readonly format: OutputFormat;
     readonly quality?: number;
+    /** Whether to keep every frame of an animated input, which Cloudflare does unless told not to. */
+    readonly anim?: boolean;
   }): Promise<{ image(): ReadableStream<Uint8Array>; contentType(): string }>;
 }
 
@@ -109,7 +113,7 @@ const asStored = (image: Encoded.EncodedImage): Effect.Effect<Uint8Array, MediaE
   );
 
 const rgbaOf = async (transformer: ImageTransformer): Promise<Uint8Array> =>
-  Png.collect((await transformer.output({ format: "rgba" })).image());
+  Png.collect((await transformer.output({ format: "rgba", anim: false })).image());
 
 const rasterError =
   (image: Encoded.EncodedImage, width: number, height: number) => (data: Uint8Array) =>
@@ -268,13 +272,15 @@ const thumbnailFormats = {
  *
  * Opt-in: Cloudflare picks the filter, so the pixels differ slightly from
  * `Image.process` with `autoOrient` and `resize`. The declared size is still
- * checked before anything is sent.
+ * checked before anything is sent, and an animated image is refused unless
+ * `decodeOptions` ask for its first frame.
  */
 export const thumbnail = (
   binding: ImagesBinding,
   bytes: Uint8Array,
   size: ThumbnailSize,
   options: EncodeOptions,
+  decodeOptions?: DecodeOptions,
 ): Effect.Effect<Encoded.EncodedImage, Image.ImageError> =>
   Effect.gen(function* () {
     if (!isEdge(size.width) || (size.height !== undefined && !isEdge(size.height))) {
@@ -288,6 +294,7 @@ export const thumbnail = (
     if (!Option.exists(Encoded.format(image), (format) => Array.contains(decodable, format))) {
       return yield* unsupported(name, image.mediaType, "decode");
     }
+    yield* checkAnimation(name, image, decodeOptions);
     yield* checkDeclaredSize(name, image);
     const box: TransformOptions =
       size.height === undefined
@@ -302,6 +309,7 @@ export const thumbnail = (
           .output({
             format: mediaType,
             quality: encode.lossless === true && format === "webp" ? 100 : quality(encode),
+            anim: false,
           });
         return Png.collect(output.image());
       },

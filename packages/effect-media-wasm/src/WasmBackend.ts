@@ -20,6 +20,7 @@ import {
   quality,
   encodeWith,
   tryDecode,
+  toSrgb,
   tryLoad,
   unsupported,
   type EncodeOptions,
@@ -223,6 +224,8 @@ const decode = (ready: Ready) => (image: EncodedImage) =>
                         cause,
                       }),
                   ),
+                  // The codecs hand over colours as stored, whatever profile they are in.
+                  Effect.flatMap((raster) => toSrgb(name, image, raster)),
                   Effect.flatMap((raster) => upright(image, raster)),
                 ),
             }),
