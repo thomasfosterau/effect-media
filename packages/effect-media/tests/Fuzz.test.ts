@@ -119,6 +119,7 @@ describe("mutated bytes", () => {
             const color = yield* Effect.fromResult(Color.parse(new TextDecoder().decode(bytes)));
             const printed = Color.format(color);
             const again = yield* Effect.orDie(Effect.fromResult(Color.parse(printed)));
+
             return color.coords.every(Number.isFinite) && Color.format(again) === printed;
           }),
         ),
