@@ -384,6 +384,7 @@ export const make = (
     // A codec that loaded at build time cannot fail later, and one that never
     // loads is a broken deployment rather than a property of the image.
     const ready: Ready = (codec) => Effect.orDie(loaders[codec]);
+
     return { name, decode: decode(ready), encode: encode(ready), apply: apply(ready) };
   });
 

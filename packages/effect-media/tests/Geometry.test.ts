@@ -75,10 +75,9 @@ describe("Geometry", () => {
           Geometry.multiply(Geometry.scale(1 + Math.abs(sx) / 100, 2)),
           Geometry.multiply(Geometry.translate(tx, -tx)),
         );
-        const inverse = Option.match(Geometry.invert(m), {
-          onNone: () => assert.fail("expected an invertible matrix"),
-          onSome: (found) => found,
-        });
+        const inverse = Option.getOrElse(Geometry.invert(m), () =>
+          assert.fail("expected an invertible matrix"),
+        );
         const p = Geometry.point(px, -px);
         assertPointClose(Geometry.transformPoint(Geometry.transformPoint(p, m), inverse), p, 1e-6);
       },

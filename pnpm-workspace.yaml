@@ -19,7 +19,7 @@ catalog:
   "@changesets/cli": ^3.2.0
   # `effect-tsgo patch` supports only the TypeScript, oxlint and tsrs versions
   # listed in its README; move it together with vite-plus and typescript.
-  "@effect/tsgo": 0.78.0
+  "@effect/tsgo": 0.79.0
   "@effect/vitest": 4.2.1
   "@jsquash/avif": ^2.1.1
   "@jsquash/jpeg": ^1.6.0
@@ -27,17 +27,17 @@ catalog:
   "@jsquash/resize": ^2.1.1
   "@jsquash/webp": ^1.5.0
   "@resvg/resvg-wasm": ^2.6.2
-  "@enfect/oxlint": ^0.11.0
+  "@enfect/oxlint": ^0.14.0
   "@types/node": ^26.6.12
   # Equal to the vitest that vite-plus bundles.
   "@vitest/coverage-istanbul": 5.1.2
   effect: 4.2.1
   fallow: 3.59.1
   sharp: ^0.35.6
-  typescript: 7.0.2
-  vite-plus: 1.10.0
+  typescript: 7.1.2
+  vite-plus: 1.11.1
   vitest: 5.1.2
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
 
 catalogs:
   # The lowest version CI tests: Effect 4 minors can still break while it is in beta.

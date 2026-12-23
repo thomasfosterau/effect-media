@@ -104,6 +104,7 @@ const convert = (
       bytes,
       mediaType: MediaType.imageFormatMediaType[format],
     });
+
     return Array.from((yield* ImageBackend.toSrgb("test", image, raster)).data);
   });
 
