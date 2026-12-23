@@ -6,8 +6,14 @@ import { assert, describe, layer } from "@effect/vitest";
 import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Image from "@thomasfosterau/effect-media/Image";
 import * as Limits from "@thomasfosterau/effect-media/Limits";
-import type { ImageBackend } from "@thomasfosterau/effect-media/ImageBackend";
-import type * as MediaError from "@thomasfosterau/effect-media/MediaError";
+import type {
+  ChromaSubsampling,
+  EncodeOptions,
+  EncoderSetting,
+  ImageBackend,
+  ThumbnailSize,
+} from "@thomasfosterau/effect-media/ImageBackend";
+import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as MediaType from "@thomasfosterau/effect-media/MediaType";
 import * as Raster from "@thomasfosterau/effect-media/Raster";
 import * as Transform from "@thomasfosterau/effect-media/Transform";
@@ -18,6 +24,7 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { readFileSync } from "node:fs";
 
 /** A committed fixture's bytes. */
@@ -54,7 +61,8 @@ const assertNear = (
     `${what}: ${actual.join(",")} is not within ${tolerance} of ${expected.join(",")}`,
   );
 
-const text = (size: Geometry.Size): string => `${size.width}x${size.height}`;
+const text = (size: Pick<Raster.RasterImage, "width" | "height">): string =>
+  `${size.width}x${size.height}`;
 
 const unwrap = <A, E>(result: Result.Result<A, E>): A =>
   Result.match(result, { onFailure: (e) => assert.fail(String(e)), onSuccess: (a) => a });
@@ -105,10 +113,45 @@ const patched = (bytes: Uint8Array, at: number, values: ReadonlyArray<number>): 
 const startOfFrame = (bytes: Uint8Array): number =>
   bytes.findIndex((byte, i) => byte === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2));
 
-/** Registers the suite for a backend. */
+// How a JPEG's frame header or an AVIF's configuration says it stores colour.
+const chromaOf = (image: Encoded.EncodedImage): ChromaSubsampling => {
+  const { bytes, mediaType } = image;
+  if (mediaType === MediaType.imageFormatMediaType.jpeg) {
+    // The first component's sampling factors: twice the others', or the same.
+    return bytes[startOfFrame(bytes) + 11] === 0x22 ? "4:2:0" : "4:4:4";
+  }
+  const av1C = new TextDecoder("latin1").decode(bytes).indexOf("av1C");
+  assert.isAbove(av1C, 0, "no av1C box");
+  return ((bytes[av1C + 6] ?? 0) & 0x0c) === 0x0c ? "4:2:0" : "4:4:4";
+};
+
+const thumbnailSize = (bytes: Uint8Array, box: ThumbnailSize) =>
+  Image.thumbnail(bytes, box, { format: "png" }).pipe(
+    Effect.flatMap((image) => Image.decode(image.bytes)),
+    Effect.map(({ raster }) => text(raster)),
+  );
+
+/** Which formats an encoder setting applies to at all; every other pair is refused. */
+const settingFormats = {
+  progressive: ["jpeg"],
+  effort: ["webp", "avif"],
+  chromaSubsampling: ["jpeg", "avif"],
+} as const satisfies Record<EncoderSetting, ReadonlyArray<EncodeOptions["format"]>>;
+
+const settingExamples = [
+  { setting: "progressive", options: { progressive: true } },
+  { setting: "effort", options: { effort: 3 } },
+  { setting: "chromaSubsampling", options: { chromaSubsampling: "4:4:4" } },
+] as const;
+
+/**
+ * Registers the suite for a backend. `encoderSettings` says whether its
+ * encoders take `progressive`, `effort` and `chromaSubsampling`.
+ */
 export const suite = (
   name: string,
   backend: Layer.Layer<ImageBackend, MediaError.BackendUnavailable>,
+  encoderSettings: "honoured" | "refused" = "honoured",
 ): void => {
   describe(`${name} conformance`, () => {
     layer(backend, { timeout: "60 seconds" })((it) => {
@@ -457,9 +500,142 @@ export const suite = (
             }),
           ),
         );
+
+        it.effect("refuses an encoder setting it cannot honour, by name", () =>
+          each(settingExamples, ({ setting, options }) =>
+            each(["jpeg", "png", "webp", "avif"] as const, (format) =>
+              Effect.gen(function* () {
+                const honoured =
+                  encoderSettings === "honoured" &&
+                  Array.some(settingFormats[setting], (candidate) => candidate === format);
+                const result = yield* Effect.result(Image.encode(pattern, { format, ...options }));
+                const outcome = Result.match(result, {
+                  onFailure: (error) =>
+                    Schema.is(MediaError.EncodeError)(error) && error.reason.includes(setting)
+                      ? "refused"
+                      : error.message,
+                  onSuccess: () => "honoured",
+                });
+                assert.strictEqual(
+                  outcome,
+                  honoured ? "honoured" : "refused",
+                  `${format} ${setting}`,
+                );
+              }),
+            ),
+          ),
+        );
+
+        it.effect("fails with EncodeError for an effort outside 1 to 10", () =>
+          each([0, 11, 2.5, Number.NaN], (effort) =>
+            Effect.gen(function* () {
+              const error = yield* Effect.flip(Image.encode(pattern, { format: "webp", effort }));
+              assert.strictEqual(error._tag, "EncodeError", String(effort));
+            }),
+          ),
+        );
+
+        if (encoderSettings === "honoured") {
+          it.effect("stores a JPEG progressively or in one pass, as asked", () =>
+            each([true, false], (progressive) =>
+              Effect.gen(function* () {
+                const { bytes } = yield* Image.encode(pattern, { format: "jpeg", progressive });
+                assert.strictEqual(bytes[startOfFrame(bytes) + 1] === 0xc2, progressive);
+              }),
+            ),
+          );
+
+          it.effect("stores colour at the resolution asked for", () =>
+            each(["jpeg", "avif"] as const, (format) =>
+              each(["4:2:0", "4:4:4"] as const, (chromaSubsampling) =>
+                Effect.gen(function* () {
+                  const encoded = yield* Image.encode(pattern, { format, chromaSubsampling });
+                  assert.strictEqual(chromaOf(encoded), chromaSubsampling, format);
+                }),
+              ),
+            ),
+          );
+
+          it.effect("spends effort on a smaller file", () =>
+            Effect.gen(function* () {
+              const { raster } = yield* Image.decode(fixture("photo-300x200-lanczos3.png"));
+              yield* each(["webp", "avif"] as const, (format) =>
+                Effect.gen(function* () {
+                  const fast = yield* Image.encode(raster, { format, effort: 1 });
+                  const slow = yield* Image.encode(raster, { format, effort: 10 });
+                  assert.isBelow(slow.bytes.length, fast.bytes.length, format);
+                }),
+              );
+            }),
+          );
+
+          it.effect("refuses to discard colour from a lossless image", () =>
+            Effect.gen(function* () {
+              const error = yield* Effect.flip(
+                Image.encode(pattern, {
+                  format: "avif",
+                  lossless: true,
+                  chromaSubsampling: "4:2:0",
+                }),
+              );
+              assert.strictEqual(error._tag, "EncodeError");
+            }),
+          );
+        }
       });
 
       describe("thumbnails", () => {
+        it.effect("fits an image upright inside a box, without enlarging it", () =>
+          Effect.gen(function* () {
+            // Stored 32x64; upright it is 64x32.
+            const turned = fixture("orientation-6.jpg");
+            assert.strictEqual(yield* thumbnailSize(turned, { width: 8, height: 8 }), "8x4");
+            assert.strictEqual(yield* thumbnailSize(turned, { width: 32 }), "32x16");
+            assert.strictEqual(
+              yield* thumbnailSize(turned, { width: 1000, height: 1000 }),
+              "64x32",
+            );
+          }),
+        );
+
+        it.effect("makes a thumbnail close to a decode and resize", () =>
+          Effect.gen(function* () {
+            const image = yield* Image.thumbnail(
+              fixture("photo.jpg"),
+              { width: 300 },
+              { format: "png" },
+            );
+            const { raster } = yield* Image.decode(image.bytes);
+            const { raster: expected } = yield* Image.decode(fixture("photo-300x200-lanczos3.png"));
+            assert.isBelow(meanError(raster, expected), 4);
+          }),
+        );
+
+        it.effect("refuses a thumbnail of an animation unless asked for its first frame", () =>
+          Effect.gen(function* () {
+            // The one animation that every backend can take a frame from.
+            const bytes = fixture("animated.png");
+            const options = { format: "png" } as const;
+            const error = yield* Effect.flip(Image.thumbnail(bytes, { width: 8 }, options));
+            assert.strictEqual(error._tag, "UnsupportedOperation");
+            const image = yield* Image.thumbnail(bytes, { width: 8 }, options, {
+              animated: "firstFrame",
+            });
+            assert.strictEqual(text((yield* Image.decode(image.bytes)).raster), "8x8");
+          }),
+        );
+
+        it.effect("fails with InvalidDimensions for a box that is not whole pixels", () =>
+          each([{ width: 0 }, { width: 8.5 }, { width: 8, height: -1 }], (box) =>
+            Effect.gen(function* () {
+              const error = yield* Effect.flip(
+                Image.thumbnail(fixture("small.png"), box, { format: "png" }),
+              );
+              assert.strictEqual(error._tag, "InvalidDimensions");
+            }),
+          ),
+        );
+
         it.effect("turns a photo into WebP and AVIF at several widths", () =>
           Effect.gen(function* () {
             const widths = [160, 480, 1024];

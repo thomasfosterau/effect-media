@@ -2,6 +2,8 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import { fixture } from "@thomasfosterau/effect-media-conformance";
 import * as Encoded from "@thomasfosterau/effect-media/Encoded";
 import * as Image from "@thomasfosterau/effect-media/Image";
+import { ImageBackend } from "@thomasfosterau/effect-media/ImageBackend";
+import * as Limits from "@thomasfosterau/effect-media/Limits";
 import * as MediaError from "@thomasfosterau/effect-media/MediaError";
 import * as Effect from "effect/Effect";
 import * as CloudflareImagesBackend from "../src/CloudflareImagesBackend.ts";
@@ -60,6 +62,35 @@ describe("thumbnail", () => {
         { animated: "firstFrame" },
       );
       assert.strictEqual(Encoded.frameCount(image), 1);
+    }),
+  );
+
+  it.effect("shrinks a photo too large for the Worker to decode, up to Cloudflare's limit", () =>
+    Effect.gen(function* () {
+      const photo = fixture("photo.jpg"); // 1200x800
+      const shrunk = Image.thumbnail(photo, { width: 8 }, { format: "webp" });
+      const provided = Effect.provideService(ImageBackend, CloudflareImagesBackend.make(binding));
+      const tight = Effect.provideService(Limits.Limits, { maxPixels: 1000 });
+      const refused = yield* Effect.flip(Image.decode(photo).pipe(provided, tight));
+      assert.instanceOf(refused, MediaError.ResourceLimitExceeded);
+      assert.strictEqual(
+        yield* shrunk.pipe(
+          Effect.flatMap((image) => sizeOf(image.bytes)),
+          provided,
+          tight,
+        ),
+        "8x5",
+      );
+
+      log.length = 0;
+      const huge = photo.slice();
+      const frame = huge.findIndex((byte, i) => byte === 0xff && huge[i + 1] === 0xc0);
+      huge.set([0x4e, 0x20, 0x4e, 0x20], frame + 5); // 20,000 each way
+      const error = yield* Effect.flip(
+        Image.thumbnail(huge, { width: 8 }, { format: "webp" }).pipe(provided),
+      );
+      assert.instanceOf(error, MediaError.ResourceLimitExceeded);
+      assert.deepStrictEqual(log, []);
     }),
   );
 

@@ -26,9 +26,13 @@ const thumbnail = (photo: Uint8Array) =>
   }).pipe(Effect.provide(SharpBackend.layer));
 ```
 
+For just a smaller copy, `Image.thumbnail(photo, { width: 480 }, { format: "webp" })` does the same in one step, and on sharp and Cloudflare Images it never holds the full-size pixels.
+
 Every backend gives sRGB pixels, converting from the colour profile the image carries. An animated image is refused rather than silently reduced to one frame; `Encoded.frameCount` finds one without decoding it, and `{ animated: "firstFrame" }` asks for its first frame. `Encoded.embeddedPreview` takes the JPEG out of a camera RAW file.
 
-The core also handles metadata without decoding pixels: it reads and writes EXIF (`Exif.read`, `write`, `set`), and for XMP it only edits or removes what is already there. `Exif.strip` / `stripLocation` remove all metadata, or only the location, before an image is published.
+The core also handles metadata without decoding pixels: it reads and writes EXIF (`Exif.read`, `write`, `set`), and reads the ratings, keywords and captions that editors keep in XMP, embedded or in a sidecar file (`Xmp.read`, `fromPacket`). `CaptureTime.read` finds when a photo was taken and says which tag it came from. `Exif.strip` / `stripLocation` remove all metadata, or only the location, before an image is published.
+
+Video files are read too, though not decoded: `Video.read` gives the duration, displayed size, tracks and codecs, and when and where an MP4, MOV, WebM or Matroska file was recorded, fetching only the parts it needs from a `ByteSource`. `Video.stripLocation` removes the location from an MP4 or MOV without re-encoding.
 
 For a blurred preview before the real image loads, `ThumbHash` encodes an image to a placeholder of about 25 bytes — and reads its pixels, a PNG data URL, its average colour and its aspect ratio back:
 

@@ -1,3 +1,9 @@
+/** Reading ranges of bytes, from memory or from anything larger. */
+export * as ByteSource from "./ByteSource.ts";
+
+/** When a photo was taken, from EXIF, XMP or GPS, and which of them said so. */
+export * as CaptureTime from "./CaptureTime.ts";
+
 /** Colours tagged with their colour space, with conversions and CSS parsing. */
 export * as Color from "./Color.ts";
 
@@ -33,3 +39,9 @@ export * as ThumbHash from "./ThumbHash.ts";
 
 /** Image transforms as data, and planning them into primitives. */
 export * as Transform from "./Transform.ts";
+
+/** Video files: duration, tracks, capture time and location, and removing the location. */
+export * as Video from "./Video.ts";
+
+/** XMP metadata: ratings, keywords, titles and descriptions, from images and sidecar files. */
+export * as Xmp from "./Xmp.ts";

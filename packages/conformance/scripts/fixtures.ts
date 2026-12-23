@@ -142,3 +142,65 @@ const ffmpeg = (...output: ReadonlyArray<string>) =>
   ]);
 ffmpeg("rgb24", "-plays", "0", "-f", "apng", out("animated.png").pathname);
 ffmpeg("yuv444p", "-c:v", "libaom-av1", "-crf", "10", out("animated.avif").pathname);
+
+// A HEIC still, which sharp's own build can neither write nor decode: one HEVC
+// frame from ffmpeg (which needs libx265), moved from its MP4 into a HEIF file.
+const box = (type: string, ...parts: ReadonlyArray<Uint8Array>) => {
+  const body = Buffer.concat(parts);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(body.length + 8);
+  head.write(type, 4, "latin1");
+  return Buffer.concat([head, body]);
+};
+const fullBox = (type: string, version: number, ...parts: ReadonlyArray<Uint8Array>) =>
+  box(type, Buffer.from([version, 0, 0, 0]), ...parts);
+const u16 = (...values: ReadonlyArray<number>) =>
+  Buffer.from(values.flatMap((value) => [value >> 8, value & 0xff]));
+const u32 = (...values: ReadonlyArray<number>) =>
+  Buffer.concat(values.map((value) => u16(value >>> 16, value & 0xffff)));
+const movie = execFileSync(
+  "ffmpeg",
+  [
+    "-v",
+    "error",
+    "-i",
+    "pipe:0",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:v",
+    "libx265",
+    "-x265-params",
+    "log-level=error:info=0",
+    "-bitexact",
+    "-movflags",
+    "empty_moov",
+    "-f",
+    "mp4",
+    "pipe:1",
+  ],
+  { input: await raw(upright, 64, 32).png().toBuffer() },
+);
+const boxAt = (type: string) => {
+  const start = movie.indexOf(type) - 4;
+  return movie.subarray(start, start + movie.readUInt32BE(start));
+};
+const hevc = boxAt("mdat").subarray(8);
+const meta = (offset: number) =>
+  fullBox(
+    "meta",
+    0,
+    fullBox("hdlr", 0, u32(0), Buffer.from("pict"), Buffer.alloc(13)),
+    fullBox("pitm", 0, u16(1)),
+    fullBox("iloc", 0, u16(0x4400, 1, 1, 0, 1), u32(offset, hevc.length)),
+    fullBox("iinf", 0, u16(1), fullBox("infe", 2, u16(1, 0), Buffer.from("hvc1\0"))),
+    box(
+      "iprp",
+      box("ipco", boxAt("hvcC"), fullBox("ispe", 0, u32(64, 32))),
+      fullBox("ipma", 0, u32(1), u16(1), Buffer.from([2, 0x81, 2])),
+    ),
+  );
+const brand = box("ftyp", Buffer.from("heic\0\0\0\0mif1heic"));
+await writeFile(
+  out("still.heic"),
+  Buffer.concat([brand, meta(brand.length + meta(0).length + 8), box("mdat", hevc)]),
+);

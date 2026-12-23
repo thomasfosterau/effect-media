@@ -90,6 +90,11 @@ export default defineConfig({
         rules: { "effect/avoid-node-imports": "off" },
       },
       {
+        // Reads the committed fixtures as modules load, without a platform package.
+        files: ["packages/effect-media/tests/fixture.ts"],
+        rules: { "effect/use-filesystem-service": "off", "effect/avoid-sync-fs": "off" },
+      },
+      {
         // One-off Node scripts, such as the fixture generator: plain
         // sequential code reads best.
         files: ["packages/*/scripts/**"],

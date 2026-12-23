@@ -80,9 +80,15 @@ export const Tag = {
   /** exif */
   DateTimeOriginal: 0x9003,
   /** exif */
+  DateTimeDigitized: 0x9004,
+  /** exif */
   OffsetTimeOriginal: 0x9011,
   /** exif */
+  OffsetTimeDigitized: 0x9012,
+  /** exif */
   SubSecTimeOriginal: 0x9291,
+  /** exif */
+  SubSecTimeDigitized: 0x9292,
   /** exif: millimetres. */
   FocalLength: 0x920a,
   /** exif */
@@ -99,6 +105,10 @@ export const Tag = {
   GPSAltitudeRef: 0x0005,
   /** gps */
   GPSAltitude: 0x0006,
+  /** gps: hour, minute and second, in UTC. */
+  GPSTimeStamp: 0x0007,
+  /** gps */
+  GPSDateStamp: 0x001d,
 } as const;
 
 // --- reading and writing -------------------------------------------------------
@@ -360,7 +370,7 @@ export const focalLength = (self: Exif): Option.Option<number> =>
 export const iso = (self: Exif): Option.Option<number> =>
   number(self, "exif", Tag.PhotographicSensitivity);
 
-/** When a photo was taken, as the camera's clock read it. */
+/** A time that a file's metadata records, as the clock that made it read. */
 export interface CaptureTime {
   /** Local date and time, ISO 8601 without an offset: `2024-05-01T14:30:00.25`. */
   readonly local: string;
@@ -372,24 +382,85 @@ const EXIF_DATE = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
 const OFFSET = /^[+-]\d{2}:\d{2}$/;
 const DIGITS = /^\d+$/;
 
-const subSeconds = (self: Exif): string =>
-  text(self, "exif", Tag.SubSecTimeOriginal).pipe(
-    Option.filter((digits) => DIGITS.test(digits)),
-    Option.match({ onNone: () => "", onSome: (digits) => `.${digits}` }),
+interface TimeTags {
+  readonly time: number;
+  readonly subSeconds: number;
+  readonly offset: number;
+}
+
+const timeAt = (self: Exif, tags: TimeTags): Option.Option<CaptureTime> =>
+  text(self, "exif", tags.time).pipe(
+    Option.flatMap((value) => Option.fromNullishOr(EXIF_DATE.exec(value))),
+    Option.filter(([, , month, day]) => month !== "00" && day !== "00"),
+    Option.map(([, year, month, day, hour, minute, second]) => {
+      const fraction = text(self, "exif", tags.subSeconds).pipe(
+        Option.filter((digits) => DIGITS.test(digits)),
+        Option.match({ onNone: () => "", onSome: (digits) => `.${digits}` }),
+      );
+      return {
+        local: `${year}-${month}-${day}T${hour}:${minute}:${second}${fraction}`,
+        offset: Option.filter(text(self, "exif", tags.offset), (o) => OFFSET.test(o)),
+      };
+    }),
   );
 
 /**
  * When the photo was taken (`DateTimeOriginal`, with its sub-seconds and offset).
- * `None` for the all-zero placeholder some cameras write.
+ * `None` for the all-zero placeholder some cameras write. `CaptureTime.read`
+ * looks further when this tag is missing.
  */
 export const captureTime = (self: Exif): Option.Option<CaptureTime> =>
-  text(self, "exif", Tag.DateTimeOriginal).pipe(
-    Option.flatMap((value) => Option.fromNullishOr(EXIF_DATE.exec(value))),
-    Option.filter(([, , month, day]) => month !== "00" && day !== "00"),
-    Option.map(([, year, month, day, hour, minute, second]) => ({
-      local: `${year}-${month}-${day}T${hour}:${minute}:${second}${subSeconds(self)}`,
-      offset: Option.filter(text(self, "exif", Tag.OffsetTimeOriginal), (o) => OFFSET.test(o)),
-    })),
+  timeAt(self, {
+    time: Tag.DateTimeOriginal,
+    subSeconds: Tag.SubSecTimeOriginal,
+    offset: Tag.OffsetTimeOriginal,
+  });
+
+/**
+ * When the image became digital (`DateTimeDigitized`): for a camera the moment
+ * it was taken, for a scanner the moment it was scanned.
+ */
+export const digitizedTime = (self: Exif): Option.Option<CaptureTime> =>
+  timeAt(self, {
+    time: Tag.DateTimeDigitized,
+    subSeconds: Tag.SubSecTimeDigitized,
+    offset: Tag.OffsetTimeDigitized,
+  });
+
+const GPS_DATE = /^(\d{4}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01])$/;
+
+const twoDigits = (n: number): string => `${n}`.padStart(2, "0");
+
+const isWholeBelow = (value: number, limit: number): boolean =>
+  Number.isInteger(value) && value >= 0 && value < limit;
+
+// Hours, minutes and seconds as `06:30:15.250`, with a leap second allowed.
+const timeOfDay = ([hour = -1, minute = -1, second = -1]: ReadonlyArray<number>) => {
+  const milliseconds = Math.floor(second * 1000);
+  if (!isWholeBelow(hour, 24) || !isWholeBelow(minute, 60) || !isWholeBelow(milliseconds, 61_000)) {
+    return Option.none();
+  }
+  const fraction = `${milliseconds % 1000}`.padStart(3, "0");
+  const seconds = twoDigits(Math.floor(milliseconds / 1000));
+  return Option.some(
+    `${twoDigits(hour)}:${twoDigits(minute)}:${seconds}${fraction === "000" ? "" : `.${fraction}`}`,
+  );
+};
+
+/**
+ * The time of the GPS fix, in UTC. It can be older than the photo, where the
+ * camera had lost its signal.
+ */
+export const gpsTime = (self: Exif): Option.Option<CaptureTime> =>
+  Option.zipWith(
+    Option.flatMap(text(self, "gps", Tag.GPSDateStamp), (value) =>
+      Option.fromNullishOr(GPS_DATE.exec(value)),
+    ),
+    timeOfDay(numbers(self, "gps", Tag.GPSTimeStamp)),
+    ([, year, month, day], time) => ({
+      local: `${year}-${month}-${day}T${time}`,
+      offset: Option.some("+00:00"),
+    }),
   );
 
 /** A position from the GPS directory, in decimal degrees and metres. */

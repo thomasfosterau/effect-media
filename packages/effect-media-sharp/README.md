@@ -12,6 +12,10 @@ const program = Image.process(bytes, [Transform.resize({ width: 640 })], { forma
 );
 ```
 
+`Image.thumbnail` shrinks as it decodes, which is faster and lighter than `Image.process` for a large photo.
+
+HEIC, the iPhone's default, needs a libvips with an HEVC decoder. sharp's prebuilt binaries leave it out, so decoding one fails with `UnsupportedFormat`; [build sharp against a global libvips](https://sharp.pixelplumbing.com/install/#building-from-source) that has libheif and libde265 and it works.
+
 Images over the configured pixel limit fail with `ResourceLimitExceeded` rather than being decoded. The limit is the core's `Limits`, 50 million pixels by default; sharp's own limit of 268 million is not in play. Change it with `Effect.provideService`:
 
 ```ts
