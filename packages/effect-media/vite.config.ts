@@ -6,6 +6,7 @@ export default defineConfig({
     // importable by its PascalCase subpath and tree-shakes on its own.
     entry: {
       index: "src/index.ts",
+      ByteSource: "src/ByteSource.ts",
       CaptureTime: "src/CaptureTime.ts",
       Color: "src/Color.ts",
       Encoded: "src/Encoded.ts",
@@ -19,6 +20,7 @@ export default defineConfig({
       Raster: "src/Raster.ts",
       ThumbHash: "src/ThumbHash.ts",
       Transform: "src/Transform.ts",
+      Video: "src/Video.ts",
       Xmp: "src/Xmp.ts",
     },
     platform: "neutral",

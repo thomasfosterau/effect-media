@@ -431,33 +431,36 @@ const GPS_DATE = /^(\d{4}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01])$/;
 
 const twoDigits = (n: number): string => `${n}`.padStart(2, "0");
 
+const isWholeBelow = (value: number, limit: number): boolean =>
+  Number.isInteger(value) && value >= 0 && value < limit;
+
+// Hours, minutes and seconds as `06:30:15.250`, with a leap second allowed.
+const timeOfDay = ([hour = -1, minute = -1, second = -1]: ReadonlyArray<number>) => {
+  const milliseconds = Math.floor(second * 1000);
+  if (!isWholeBelow(hour, 24) || !isWholeBelow(minute, 60) || !isWholeBelow(milliseconds, 61_000)) {
+    return Option.none();
+  }
+  const fraction = `${milliseconds % 1000}`.padStart(3, "0");
+  const seconds = twoDigits(Math.floor(milliseconds / 1000));
+  return Option.some(
+    `${twoDigits(hour)}:${twoDigits(minute)}:${seconds}${fraction === "000" ? "" : `.${fraction}`}`,
+  );
+};
+
 /**
  * The time of the GPS fix, in UTC. It can be older than the photo, where the
  * camera had lost its signal.
  */
 export const gpsTime = (self: Exif): Option.Option<CaptureTime> =>
-  Option.flatMap(
+  Option.zipWith(
     Option.flatMap(text(self, "gps", Tag.GPSDateStamp), (value) =>
       Option.fromNullishOr(GPS_DATE.exec(value)),
     ),
-    ([, year, month, day]) => {
-      const [hour = Number.NaN, minute = Number.NaN, second = Number.NaN] = numbers(
-        self,
-        "gps",
-        Tag.GPSTimeStamp,
-      );
-      const isTime = hour >= 0 && hour < 24 && minute >= 0 && minute < 60 && second >= 0;
-      if (!isTime || second >= 61 || !Number.isInteger(hour) || !Number.isInteger(minute)) {
-        return Option.none();
-      }
-      const whole = Math.floor(second);
-      const fraction = `${Math.floor((second - whole) * 1000)}`.padStart(3, "0");
-      const seconds = `${twoDigits(whole)}${fraction === "000" ? "" : `.${fraction}`}`;
-      return Option.some({
-        local: `${year}-${month}-${day}T${twoDigits(hour)}:${twoDigits(minute)}:${seconds}`,
-        offset: Option.some("+00:00"),
-      });
-    },
+    timeOfDay(numbers(self, "gps", Tag.GPSTimeStamp)),
+    ([, year, month, day], time) => ({
+      local: `${year}-${month}-${day}T${time}`,
+      offset: Option.some("+00:00"),
+    }),
   );
 
 /** A position from the GPS directory, in decimal degrees and metres. */

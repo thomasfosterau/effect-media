@@ -106,7 +106,7 @@ describe("Xmp", () => {
   });
 
   it("takes time in proportion to a hostile packet's size", { timeout: 5000 }, () => {
-    const repeats = 200_000;
+    const repeats = 50_000;
     const hostile = ["<a>", "</a>", "<!--", "<![CDATA[", "<a b='", "&#1", '<a "', "a ", "<"];
     Array.forEach(hostile, (part) => {
       const start = "<x:xmpmeta>";

@@ -32,6 +32,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./ByteSource": {
+      "effect-media-source": "./src/ByteSource.ts",
+      "types": "./dist/ByteSource.d.ts",
+      "default": "./dist/ByteSource.js"
+    },
     "./CaptureTime": {
       "effect-media-source": "./src/CaptureTime.ts",
       "types": "./dist/CaptureTime.d.ts",
@@ -96,6 +101,11 @@
       "effect-media-source": "./src/Transform.ts",
       "types": "./dist/Transform.d.ts",
       "default": "./dist/Transform.js"
+    },
+    "./Video": {
+      "effect-media-source": "./src/Video.ts",
+      "types": "./dist/Video.d.ts",
+      "default": "./dist/Video.js"
     },
     "./Xmp": {
       "effect-media-source": "./src/Xmp.ts",
