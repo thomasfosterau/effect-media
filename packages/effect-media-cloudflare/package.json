@@ -1,6 +1,6 @@
 {
   "name": "@thomasfosterau/effect-media-cloudflare",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Cloudflare Images, through a Worker's Images binding, as an effect-media backend.",
   "keywords": [
     "cloudflare",

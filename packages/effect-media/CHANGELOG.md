@@ -1,5 +1,31 @@
 # @thomasfosterau/effect-media
 
+## 0.4.0
+
+### Minor Changes
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - **Breaking:** an animated GIF, WebP, PNG or AVIF now fails with `UnsupportedOperation` instead of silently losing every frame but the first. Pass `{ animated: "firstFrame" }` as the last argument of `Image.decode`, `process`, `variants` or a backend's `thumbnail` to keep the first frame. `Encoded.frameCount` counts the frames without decoding.
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - The WebAssembly backend converts pixels to sRGB from the image's ICC profile, so Display P3 and Adobe RGB photos keep their colours; a profile it cannot apply, such as a CMYK one, is a `DecodeError`. It and the sharp backend also honour the Display P3 and BT.2020 colour codes of AVIF and PNG. The core adds `ImageBackend.toSrgb` for backend authors.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `EncodeOptions` gains `progressive` (JPEG), `effort` from 1 to 10 (WebP and AVIF) and `chromaSubsampling` (JPEG and AVIF). The sharp and WebAssembly backends honour them; the Cloudflare one, and any format without the setting, fails with an `EncodeError` that names it. `encodeWith` takes the settings a backend honours, and refuses the rest.
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Exif.stripLocation` keeps the images after a JPEG's primary one, such as an Ultra HDR gain map, with their own locations removed, instead of discarding them. A motion photo's video is still removed.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`f692fd5`](https://github.com/thomasfosterau/effect-media/commit/f692fd53693f89e2d5a6b467590e36b45c4ba3fa) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Image.thumbnail` turns, shrinks and encodes an image through whichever backend is provided. sharp and Cloudflare Images do it in one step without the full-size pixels, through the new optional `ImageBackend.thumbnail`; other backends decode and resize. On Cloudflare, a thumbnail now accepts a source up to 100 megapixels rather than up to `Limits.maxPixels`, since the Worker never holds its pixels.
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Camera RAW files (CR2, CR3, DNG, NEF, ARW) are identified as themselves (`MediaType.rawMediaType`), not as TIFF or MP4, and `Encoded.embeddedPreview` gives the largest JPEG inside one. An ISO media file with unknown brands is no longer taken for MP4.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`2317844`](https://github.com/thomasfosterau/effect-media/commit/2317844fbd9253f5a9c387dbb52c6a545fa07c03) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - New `Xmp` module: reads ratings, keywords, titles, descriptions and creators, and any other text property, from an image or a sidecar file. New `CaptureTime` module: when `DateTimeOriginal` is missing it falls back to EXIF's digitized time, the XMP dates and then the GPS time, and reports which it used. `Exif` gains `digitizedTime` and `gpsTime`.
+
+  `Exif.stripLocation` no longer returns a TIFF unchanged when its XMP holds a location: it fails with `UnsupportedOperation`, as it already did for a location in EXIF.
+
+- [#112](https://github.com/thomasfosterau/effect-media/pull/112) [`200b257`](https://github.com/thomasfosterau/effect-media/commit/200b257151335f55232005f02f233b522cf63abd) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - New `Video` module: reads the duration, displayed size, rotation, tracks, codecs, capture time and location of MP4, MOV, WebM and Matroska files, including browser recordings that do not declare their duration. `Video.stripLocation` removes the location from an MP4 or MOV in place, and `locationPatches` gives the changes for a file too large for memory. New `ByteSource` module: a reader of byte ranges, so that only the parts describing a video are fetched.
+
+### Patch Changes
+
+- [#111](https://github.com/thomasfosterau/effect-media/pull/111) [`30fa060`](https://github.com/thomasfosterau/effect-media/commit/30fa060f63a6efd23d74f30bf1e94cae8d1c20b7) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Color.parse` fails with `ColorParseError`, rather than throwing, on a number too large to represent, such as `1e990`, and no longer takes quadratic time on long runs of spaces or digits.
+
 ## 0.3.0
 
 ### Minor Changes
