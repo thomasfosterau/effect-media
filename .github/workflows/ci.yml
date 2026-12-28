@@ -28,6 +28,12 @@ jobs:
       matrix:
         # Published packages must work on both.
         node: [lts, latest]
+        include:
+          - node: lts
+            node-version: lts
+          # setup-vp's `latest` can resolve to a pre-release; `*` cannot.
+          - node: latest
+            node-version: "*"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,7 +41,7 @@ jobs:
       - uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
         with:
           version-file: pnpm-workspace.yaml
-          node-version: ${{ matrix.node }}
+          node-version: ${{ matrix.node-version }}
           cache: true
           run-install: true
       # Vite+ has no remote task cache: the prefix restores the newest entry
@@ -44,9 +50,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vp-task-v1-${{ runner.os }}-${{ matrix.node }}-${{ github.sha }}
+          key: vp-task-v2-${{ runner.os }}-${{ matrix.node }}-${{ github.sha }}
           restore-keys: |
-            vp-task-v1-${{ runner.os }}-${{ matrix.node }}-
+            vp-task-v2-${{ runner.os }}-${{ matrix.node }}-
       # Format, lint, type checks and the audit don't depend on Node: the
       # latest leg runs only ci:node.
       - run: vp run ${{ matrix.node == 'lts' && 'ci' || 'ci:node' }}
