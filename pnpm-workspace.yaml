@@ -14,13 +14,13 @@ catalog:
   "@thomasfosterau/alchemy-github": ^0.1.1
   alchemy: 2.0.0-beta.88
   # The alchemy CLI's peer for alchemy.run.ts; moves with `effect`.
-  "@effect/platform-node": 4.2.1
+  "@effect/platform-node": 4.2.2
   "@changesets/changelog-github": ^2.0.1
   "@changesets/cli": ^3.2.0
   # `effect-tsgo patch` supports only the TypeScript, oxlint and tsrs versions
   # listed in its README; move it together with vite-plus and typescript.
   "@effect/tsgo": 0.80.0
-  "@effect/vitest": 4.2.1
+  "@effect/vitest": 4.2.2
   "@jsquash/avif": ^2.1.1
   "@jsquash/jpeg": ^1.6.0
   "@jsquash/png": ^3.1.1
@@ -31,7 +31,7 @@ catalog:
   "@types/node": ^26.6.12
   # Equal to the vitest that vite-plus bundles.
   "@vitest/coverage-istanbul": 5.1.2
-  effect: 4.2.1
+  effect: 4.2.2
   fallow: 4.1.0
   sharp: ^0.35.6
   typescript: 7.1.2
