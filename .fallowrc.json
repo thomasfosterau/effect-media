@@ -3,5 +3,16 @@
   "supportEntry": ["alchemy.run.ts"],
   "entry": ["packages/*/tests/**/*.test.ts", "**/vite.config.ts"],
   // The Effect language service plugin named in tsconfig.json comes from @effect/tsgo.
-  "ignoreDependencies": ["@effect/language-service"]
+  "ignoreDependencies": ["@effect/language-service"],
+  "rules": {
+    // Fallow 4 only warns on these by default; here they fail the audit.
+    "unused-file": "error",
+    "unused-enum-member": "error",
+    "unused-class-member": "error",
+    "unresolved-import": "error",
+    "duplicate-export": "error",
+    "complexity": "error",
+    "unresolved-catalog-reference": "error",
+    "misconfigured-dependency-override": "error"
+  }
 }
