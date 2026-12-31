@@ -11,9 +11,9 @@ const assertClose = (
   epsilon = 1e-4,
 ) => {
   assert.strictEqual(actual.length, expected.length);
-  actual.forEach((value, i) => {
+  actual.forEach((value, index) => {
     assert.isTrue(
-      Math.abs(value - (expected[i] ?? Number.NaN)) <= epsilon,
+      Math.abs(value - (expected[index] ?? Number.NaN)) <= epsilon,
       `${actual.join(", ")} ≉ ${expected.join(", ")}`,
     );
   });
@@ -46,10 +46,14 @@ describe("Color", () => {
       assert.strictEqual(Color.convert(Color.srgb(1, 0, 0, 0.25), "oklch").alpha, 0.25);
     });
 
-    it.prop("round-trips sRGB through every space", [Unit, Unit, Unit], ([r, g, b]) => {
-      const color = Color.srgb(r, g, b);
+    it.prop("round-trips sRGB through every space", [Unit, Unit, Unit], ([radius, gain, bound]) => {
+      const color = Color.srgb(radius, gain, bound);
       Color.ColorSpace.literals.forEach((space) => {
-        assertClose(Color.convert(Color.convert(color, space), "srgb").coords, [r, g, b]);
+        assertClose(Color.convert(Color.convert(color, space), "srgb").coords, [
+          radius,
+          gain,
+          bound,
+        ]);
       });
     });
 
@@ -133,13 +137,17 @@ describe("Color", () => {
     });
 
     // Opaque colours format without a slash alpha, so check alpha = 1 on every run too.
-    it.prop("round-trips through format", [Unit, Unit, Unit, Unit], ([r, g, b, a]) => {
-      [a, 1].forEach((alpha) => {
-        const parsed = ok(Color.format(Color.make("display-p3", [r, g, b], alpha)));
-        assert.strictEqual(parsed.space, "display-p3");
-        assertClose([...parsed.coords, parsed.alpha], [r, g, b, alpha], 1e-6);
-      });
-    });
+    it.prop(
+      "round-trips through format",
+      [Unit, Unit, Unit, Unit],
+      ([radius, gain, second, first]) => {
+        [first, 1].forEach((alpha) => {
+          const parsed = ok(Color.format(Color.make("display-p3", [radius, gain, second], alpha)));
+          assert.strictEqual(parsed.space, "display-p3");
+          assertClose([...parsed.coords, parsed.alpha], [radius, gain, second, alpha], 1e-6);
+        });
+      },
+    );
   });
 
   it("toHex clips to sRGB and omits opaque alpha", () => {

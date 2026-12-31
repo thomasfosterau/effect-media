@@ -47,16 +47,16 @@ export const make = (space: ColorSpace, coords: Triple, alpha = 1): Color =>
   new Color({ space, coords: [coords[0], coords[1], coords[2]], alpha });
 
 /** An sRGB colour with channels in `[0, 1]`. */
-export const srgb = (r: number, g: number, b: number, alpha = 1): Color =>
-  make("srgb", [r, g, b], alpha);
+export const srgb = (radius: number, gain: number, bound: number, alpha = 1): Color =>
+  make("srgb", [radius, gain, bound], alpha);
 
 /** An sRGB colour from 8-bit channels in `[0, 255]`; alpha stays in `[0, 1]`. */
-export const rgb8 = (r: number, g: number, b: number, alpha = 1): Color =>
-  srgb(r / 255, g / 255, b / 255, alpha);
+export const rgb8 = (radius: number, gain: number, bound: number, alpha = 1): Color =>
+  srgb(radius / 255, gain / 255, bound / 255, alpha);
 
 /** An Oklch colour: lightness in `[0, 1]`, chroma (about `[0, 0.4]`), hue in degrees. */
-export const oklch = (l: number, c: number, h: number, alpha = 1): Color =>
-  make("oklch", [l, c, h], alpha);
+export const oklch = (length: number, code: number, h: number, alpha = 1): Color =>
+  make("oklch", [length, code, h], alpha);
 
 /** Opaque black. */
 export const black: Color = srgb(0, 0, 0);
@@ -68,22 +68,22 @@ export const transparent: Color = srgb(0, 0, 0, 0);
 // --- transfer curves and matrices -------------------------------------------
 
 // Sign-preserving, so out-of-gamut (negative) channels round-trip.
-const decodeGamma = (c: number): number => {
-  const abs = Math.abs(c);
-  return abs <= 0.04045 ? c / 12.92 : Math.sign(c) * ((abs + 0.055) / 1.055) ** 2.4;
+const decodeGamma = (code: number): number => {
+  const abs = Math.abs(code);
+  return abs <= 0.04045 ? code / 12.92 : Math.sign(code) * ((abs + 0.055) / 1.055) ** 2.4;
 };
 
-const encodeGamma = (c: number): number => {
-  const abs = Math.abs(c);
-  return abs <= 0.0031308 ? c * 12.92 : Math.sign(c) * (1.055 * abs ** (1 / 2.4) - 0.055);
+const encodeGamma = (code: number): number => {
+  const abs = Math.abs(code);
+  return abs <= 0.0031308 ? code * 12.92 : Math.sign(code) * (1.055 * abs ** (1 / 2.4) - 0.055);
 };
 
 type Matrix3 = readonly [Triple, Triple, Triple];
 
-const apply = (m: Matrix3, v: Triple): Triple => [
-  m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
-  m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
-  m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+const apply = (matrix3: Matrix3, triple: Triple): Triple => [
+  matrix3[0][0] * triple[0] + matrix3[0][1] * triple[1] + matrix3[0][2] * triple[2],
+  matrix3[1][0] * triple[0] + matrix3[1][1] * triple[1] + matrix3[1][2] * triple[2],
+  matrix3[2][0] * triple[0] + matrix3[2][1] * triple[1] + matrix3[2][2] * triple[2],
 ];
 
 // Linear Display P3 <-> linear sRGB, through CIE XYZ (D65).
@@ -120,18 +120,23 @@ const LMS_TO_SRGB: Matrix3 = [
   [-0.0041960863, -0.7034186147, 1.707614701],
 ];
 
-const map3 = (v: Triple, f: (c: number) => number): Triple => [f(v[0]), f(v[1]), f(v[2])];
+const map3 = (triple: Triple, transform: (c: number) => number): Triple => [
+  transform(triple[0]),
+  transform(triple[1]),
+  transform(triple[2]),
+];
 
-const oklabToOklch = ([l, a, b]: Triple): Triple => {
-  const c = Math.hypot(a, b);
+const oklabToOklch = ([length, first, second]: Triple): Triple => {
+  const hypotenuse = Math.hypot(first, second);
   // Achromatic colours have no meaningful hue; CSS treats it as 0.
-  const h = c < 1e-7 ? 0 : ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
-  return [l, c, h];
+  const remainder =
+    hypotenuse < 1e-7 ? 0 : ((Math.atan2(second, first) * 180) / Math.PI + 360) % 360;
+  return [length, hypotenuse, remainder];
 };
 
-const oklchToOklab = ([l, c, h]: Triple): Triple => {
+const oklchToOklab = ([length, code, h]: Triple): Triple => {
   const rad = (h * Math.PI) / 180;
-  return [l, c * Math.cos(rad), c * Math.sin(rad)];
+  return [length, code * Math.cos(rad), code * Math.sin(rad)];
 };
 
 type Conversion = (coords: Triple) => Triple;
@@ -139,26 +144,26 @@ type Conversion = (coords: Triple) => Triple;
 const oklabToLinearSrgb: Conversion = (lab) =>
   apply(
     LMS_TO_SRGB,
-    map3(apply(OKLAB_TO_LMS, lab), (c) => c ** 3),
+    map3(apply(OKLAB_TO_LMS, lab), (code) => code ** 3),
   );
 const linearSrgbToOklab: Conversion = (rgb) =>
   apply(LMS_TO_OKLAB, map3(apply(SRGB_TO_LMS, rgb), Math.cbrt));
 
 // Every space converts through linear sRGB.
 const toLinearSrgb = {
-  srgb: (c) => map3(c, decodeGamma),
-  "srgb-linear": (c) => c,
-  "display-p3": (c) => apply(P3_TO_SRGB, map3(c, decodeGamma)),
+  srgb: (triple) => map3(triple, decodeGamma),
+  "srgb-linear": (triple) => triple,
+  "display-p3": (triple) => apply(P3_TO_SRGB, map3(triple, decodeGamma)),
   oklab: oklabToLinearSrgb,
-  oklch: (c) => oklabToLinearSrgb(oklchToOklab(c)),
+  oklch: (triple) => oklabToLinearSrgb(oklchToOklab(triple)),
 } satisfies Record<ColorSpace, Conversion>;
 
 const fromLinearSrgb = {
-  srgb: (c) => map3(c, encodeGamma),
-  "srgb-linear": (c) => c,
-  "display-p3": (c) => map3(apply(SRGB_TO_P3, c), encodeGamma),
+  srgb: (triple) => map3(triple, encodeGamma),
+  "srgb-linear": (triple) => triple,
+  "display-p3": (triple) => map3(apply(SRGB_TO_P3, triple), encodeGamma),
   oklab: linearSrgbToOklab,
-  oklch: (c) => oklabToOklch(linearSrgbToOklab(c)),
+  oklch: (triple) => oklabToOklch(linearSrgbToOklab(triple)),
 } satisfies Record<ColorSpace, Conversion>;
 
 /** Expresses a colour in another colour space. Out-of-gamut values are kept, not clipped. */
@@ -194,27 +199,29 @@ export const inGamut: {
 } = dual(
   (args) => args[0] instanceof Color,
   (self: Color, space: RgbSpace = "srgb"): boolean =>
-    convert(self, space).coords.every((c) => c >= -GAMUT_EPSILON && c <= 1 + GAMUT_EPSILON),
+    convert(self, space).coords.every(
+      (coord) => coord >= -GAMUT_EPSILON && coord <= 1 + GAMUT_EPSILON,
+    ),
 );
 
-const clamp01 = (c: number): number => Math.min(1, Math.max(0, c));
-const toByte = (c: number): number => Math.round(clamp01(c) * 255);
+const clamp01 = (code: number): number => Math.min(1, Math.max(0, code));
+const toByte = (code: number): number => Math.round(clamp01(code) * 255);
 
 /** The colour as 8-bit sRGB `[r, g, b, a]`, clipping anything out of gamut. */
 export const toRgba8 = (self: Color): readonly [number, number, number, number] => {
-  const [r, g, b] = convert(self, "srgb").coords;
-  return [toByte(r), toByte(g), toByte(b), toByte(self.alpha)];
+  const [radius, gain, bound] = convert(self, "srgb").coords;
+  return [toByte(radius), toByte(gain), toByte(bound), toByte(self.alpha)];
 };
 
-const hex2 = (n: number): string => n.toString(16).padStart(2, "0");
+const hex2 = (count: number): string => count.toString(16).padStart(2, "0");
 
 /** The colour as `#rrggbb`, or `#rrggbbaa` when not opaque, clipped to sRGB. */
 export const toHex = (self: Color): string => {
-  const [r, g, b, a] = toRgba8(self);
-  return `#${hex2(r)}${hex2(g)}${hex2(b)}${a === 255 ? "" : hex2(a)}`;
+  const [radius, gain, second, first] = toRgba8(self);
+  return `#${hex2(radius)}${hex2(gain)}${hex2(second)}${first === 255 ? "" : hex2(first)}`;
 };
 
-const formatNumber = (n: number): string => String(Math.round(n * 1e6) / 1e6);
+const formatNumber = (count: number): string => String(Math.round(count * 1e6) / 1e6);
 
 /** The colour as a CSS Color 4 string in its own space, such as `oklch(0.7 0.1 250)`. */
 export const format = (self: Color): string => {
@@ -235,8 +242,9 @@ const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(%|deg)?$/i;
 const KEYWORDS = { black, white, transparent } satisfies Record<string, Color>;
 
 const parseHex = (digits: string): Color => {
-  const full = digits.length <= 4 ? globalThis.Array.from(digits, (d) => d + d).join("") : digits;
-  const byte = (i: number): number => Number.parseInt(full.slice(i * 2, i * 2 + 2), 16);
+  const full =
+    digits.length <= 4 ? globalThis.Array.from(digits, (text) => text + text).join("") : digits;
+  const byte = (index: number): number => Number.parseInt(full.slice(index * 2, index * 2 + 2), 16);
   return rgb8(byte(0), byte(1), byte(2), full.length === 8 ? byte(3) / 255 : 1);
 };
 
@@ -252,19 +260,19 @@ const parseValue = (token: string, percent: number): Option.Option<number> =>
   );
 
 const parseTriple = (tokens: ReadonlyArray<string>, scales: Triple): Option.Option<Triple> => {
-  const [a, b, c, ...extra] = tokens;
+  const [left, right, character, ...extra] = tokens;
   if (
-    a === undefined ||
-    b === undefined ||
-    c === undefined ||
+    left === undefined ||
+    right === undefined ||
+    character === undefined ||
     Array.isReadonlyArrayNonEmpty(extra)
   ) {
     return Option.none();
   }
   return Option.all([
-    parseValue(a, scales[0]),
-    parseValue(b, scales[1]),
-    parseValue(c.replace(/deg$/i, ""), scales[2]),
+    parseValue(left, scales[0]),
+    parseValue(right, scales[1]),
+    parseValue(character.replace(/deg$/i, ""), scales[2]),
   ]);
 };
 
@@ -275,20 +283,20 @@ interface Arguments {
 
 // Splits `a b c / d` or `a, b, c, d` into channel tokens and alpha.
 const parseArguments = (body: string): Option.Option<Arguments> => {
-  const [main = "", alphaToken, ...extra] = body.split("/").map((s) => s.trim());
+  const [main = "", alphaToken, ...extra] = body.split("/").map((part) => part.trim());
   if (Array.isReadonlyArrayNonEmpty(extra)) {
     return Option.none();
   }
   const legacy = main.includes(",");
-  const tokens = legacy ? main.split(",").map((s) => s.trim()) : main.split(/\s+/);
+  const tokens = legacy ? main.split(",").map((part) => part.trim()) : main.split(/\s+/);
   // Only the legacy comma syntax puts alpha in a fourth value; `color(space r g b)` also has four.
   const legacyAlpha = legacy && alphaToken === undefined && tokens.length === 4;
   const channels = legacyAlpha ? tokens.slice(0, 3) : tokens;
   const alphaText = legacyAlpha ? tokens[3] : alphaToken;
   const alpha = alphaText === undefined ? Option.some(1) : parseValue(alphaText, 1);
   return alpha.pipe(
-    Option.filter((a) => a >= 0 && a <= 1),
-    Option.map((a): Arguments => ({ channels, alpha: a })),
+    Option.filter((amount) => amount >= 0 && amount <= 1),
+    Option.map((amount): Arguments => ({ channels, alpha: amount })),
   );
 };
 
@@ -297,17 +305,21 @@ const isRgbSpace = Schema.is(Schema.Literals(["srgb", "srgb-linear", "display-p3
 // Each CSS colour function: channel scales for percentages, and the constructor.
 const FUNCTIONS = {
   rgb: (args: Arguments) =>
-    Option.map(parseTriple(args.channels, [255, 255, 255]), ([r, g, b]) =>
-      rgb8(r, g, b, args.alpha),
+    Option.map(parseTriple(args.channels, [255, 255, 255]), ([radius, gain, bound]) =>
+      rgb8(radius, gain, bound, args.alpha),
     ),
   oklab: (args: Arguments) =>
-    Option.map(parseTriple(args.channels, [1, 0.4, 0.4]), (c) => make("oklab", c, args.alpha)),
+    Option.map(parseTriple(args.channels, [1, 0.4, 0.4]), (triple) =>
+      make("oklab", triple, args.alpha),
+    ),
   oklch: (args: Arguments) =>
-    Option.map(parseTriple(args.channels, [1, 0.4, 360]), (c) => make("oklch", c, args.alpha)),
+    Option.map(parseTriple(args.channels, [1, 0.4, 360]), (triple) =>
+      make("oklch", triple, args.alpha),
+    ),
   color: (args: Arguments) => {
     const [space, ...rest] = args.channels;
     return isRgbSpace(space)
-      ? Option.map(parseTriple(rest, [1, 1, 1]), (c) => make(space, c, args.alpha))
+      ? Option.map(parseTriple(rest, [1, 1, 1]), (triple) => make(space, triple, args.alpha))
       : Option.none();
   },
 } satisfies Record<string, (args: Arguments) => Option.Option<Color>>;

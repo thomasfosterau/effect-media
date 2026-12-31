@@ -76,43 +76,53 @@ interface Numeric {
 }
 
 const numeric = {
-  byte: { id: 1, size: 1, get: (v, at) => v.getUint8(at), set: (v, at, n) => v.setUint8(at, n) },
+  byte: {
+    id: 1,
+    size: 1,
+    get: (dataView, at) => dataView.getUint8(at),
+    set: (dataView, at, count) => dataView.setUint8(at, count),
+  },
   short: {
     id: 3,
     size: 2,
-    get: (v, at, le) => v.getUint16(at, le),
-    set: (v, at, n, le) => v.setUint16(at, n, le),
+    get: (dataView, at, le) => dataView.getUint16(at, le),
+    set: (dataView, at, count, le) => dataView.setUint16(at, count, le),
   },
   long: {
     id: 4,
     size: 4,
-    get: (v, at, le) => v.getUint32(at, le),
-    set: (v, at, n, le) => v.setUint32(at, n, le),
+    get: (dataView, at, le) => dataView.getUint32(at, le),
+    set: (dataView, at, count, le) => dataView.setUint32(at, count, le),
   },
-  sbyte: { id: 6, size: 1, get: (v, at) => v.getInt8(at), set: (v, at, n) => v.setInt8(at, n) },
+  sbyte: {
+    id: 6,
+    size: 1,
+    get: (dataView, at) => dataView.getInt8(at),
+    set: (dataView, at, count) => dataView.setInt8(at, count),
+  },
   sshort: {
     id: 8,
     size: 2,
-    get: (v, at, le) => v.getInt16(at, le),
-    set: (v, at, n, le) => v.setInt16(at, n, le),
+    get: (dataView, at, le) => dataView.getInt16(at, le),
+    set: (dataView, at, count, le) => dataView.setInt16(at, count, le),
   },
   slong: {
     id: 9,
     size: 4,
-    get: (v, at, le) => v.getInt32(at, le),
-    set: (v, at, n, le) => v.setInt32(at, n, le),
+    get: (dataView, at, le) => dataView.getInt32(at, le),
+    set: (dataView, at, count, le) => dataView.setInt32(at, count, le),
   },
   float: {
     id: 11,
     size: 4,
-    get: (v, at, le) => v.getFloat32(at, le),
-    set: (v, at, n, le) => v.setFloat32(at, n, le),
+    get: (dataView, at, le) => dataView.getFloat32(at, le),
+    set: (dataView, at, count, le) => dataView.setFloat32(at, count, le),
   },
   double: {
     id: 12,
     size: 8,
-    get: (v, at, le) => v.getFloat64(at, le),
-    set: (v, at, n, le) => v.setFloat64(at, n, le),
+    get: (dataView, at, le) => dataView.getFloat64(at, le),
+    set: (dataView, at, count, le) => dataView.setFloat64(at, count, le),
   },
 } satisfies Record<NumberType, Numeric>;
 
@@ -169,7 +179,10 @@ const readValue = (reader: Reader, entry: number): Option.Option<Value> => {
       if (!fits(reader, at, length)) {
         return Option.none();
       }
-      const offsets = globalThis.Array.from({ length: count }, (_, i) => at + i * field.size);
+      const offsets = globalThis.Array.from(
+        { length: count },
+        (_, index) => at + index * field.size,
+      );
       const range = reader.bytes.subarray(at, at + length);
       return Option.some(
         Match.value(field).pipe(
@@ -179,14 +192,19 @@ const readValue = (reader: Reader, entry: number): Option.Option<Value> => {
             number: ({ type }) =>
               Value.Numbers({
                 type,
-                values: offsets.map((o) => numeric[type].get(reader.view, o, reader.little)),
+                values: offsets.map((offset) =>
+                  numeric[type].get(reader.view, offset, reader.little),
+                ),
               }),
             rational: ({ signed }) => {
-              const part = (o: number) =>
-                signed ? reader.view.getInt32(o, reader.little) : u32(reader, o);
+              const part = (offset: number) =>
+                signed ? reader.view.getInt32(offset, reader.little) : u32(reader, offset);
               return Value.Rationals({
                 signed,
-                values: offsets.map((o) => ({ numerator: part(o), denominator: part(o + 4) })),
+                values: offsets.map((offset) => ({
+                  numerator: part(offset),
+                  denominator: part(offset + 4),
+                })),
               });
             },
           }),
@@ -206,9 +224,10 @@ const readIfd = (reader: Reader, offset: number): Option.Option<Ifd> => {
     return Option.none();
   }
   const count = u16(reader, offset);
-  const entries = globalThis.Array.from({ length: count }, (_, i) => offset + 2 + i * 12).filter(
-    (entry) => fits(reader, entry, 12),
-  );
+  const entries = globalThis.Array.from(
+    { length: count },
+    (_, index) => offset + 2 + index * 12,
+  ).filter((entry) => fits(reader, entry, 12));
   const tags = HashMap.fromIterable(
     Array.getSomes(
       entries.map((entry) =>
@@ -303,17 +322,17 @@ const encodeValue = (tag: number, value: Value, little: boolean): Entry =>
       const { id, size, set } = numeric[type];
       const data = new Uint8Array(values.length * size);
       const view = new DataView(data.buffer);
-      values.forEach((n, i) => set(view, i * size, n, little));
+      values.forEach((count, index) => set(view, index * size, count, little));
       return { tag, type: id, count: values.length, data };
     },
     Rationals: ({ signed, values }) => {
       const data = new Uint8Array(values.length * 8);
       const view = new DataView(data.buffer);
-      const set = (at: number, n: number) =>
-        signed ? view.setInt32(at, n, little) : view.setUint32(at, n, little);
-      values.forEach(({ numerator, denominator }, i) => {
-        set(i * 8, numerator);
-        set(i * 8 + 4, denominator);
+      const set = (at: number, count: number) =>
+        signed ? view.setInt32(at, count, little) : view.setUint32(at, count, little);
+      values.forEach(({ numerator, denominator }, index) => {
+        set(index * 8, numerator);
+        set(index * 8 + 4, denominator);
       });
       return { tag, type: signed ? 10 : 5, count: values.length, data };
     },
@@ -342,8 +361,8 @@ const writeBlock = (
   const dataStart = at + 2 + entries.length * 12 + 4;
   view.setUint32(dataStart - 4, next, little);
   const target = new Uint8Array(view.buffer);
-  entries.reduce((dataAt, entry, i) => {
-    const entryAt = at + 2 + i * 12;
+  entries.reduce((dataAt, entry, index) => {
+    const entryAt = at + 2 + index * 12;
     view.setUint16(entryAt, entry.tag, little);
     view.setUint16(entryAt + 2, entry.type, little);
     view.setUint32(entryAt + 4, entry.count, little);

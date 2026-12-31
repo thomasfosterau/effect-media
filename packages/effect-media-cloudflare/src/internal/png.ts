@@ -6,28 +6,28 @@
 
 const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
+  let code = index;
+  for (let position = 0; position < 8; position++) {
+    code = code & 1 ? 0xedb88320 ^ (code >>> 1) : code >>> 1;
   }
-  return c >>> 0;
+  return code >>> 0;
 });
 
 const crc32 = (bytes: Uint8Array): number => {
-  let c = 0xffffffff;
+  let code = 0xffffffff;
   for (const byte of bytes) {
-    c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+    code = (crcTable[(code ^ byte) & 0xff] ?? 0) ^ (code >>> 8);
   }
-  return (c ^ 0xffffffff) >>> 0;
+  return (code ^ 0xffffffff) >>> 0;
 };
 
 const chunk = (type: string, data: Uint8Array): Uint8Array => {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i++) {
-    out[4 + i] = type.charCodeAt(i);
+  for (let index = 0; index < 4; index++) {
+    out[4 + index] = type.charCodeAt(index);
   }
   out.set(data, 8);
   view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
@@ -56,8 +56,8 @@ export const encode = async (
   const stride = width * 4;
   // Each row starts with its filter type: 0, none.
   const scanlines = new Uint8Array((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    scanlines.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+  for (let yValue = 0; yValue < height; yValue++) {
+    scanlines.set(rgba.subarray(yValue * stride, (yValue + 1) * stride), yValue * (stride + 1) + 1);
   }
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);

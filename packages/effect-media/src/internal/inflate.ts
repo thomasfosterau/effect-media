@@ -125,8 +125,8 @@ export const inflate = (input: Uint8Array, limit: number): Option.Option<Uint8Ar
     const size = (input[at] ?? 0) | ((input[at + 1] ?? 0) << 8);
     at += 4;
     status.failed ||= at + size > input.length;
-    for (let i = 0; i < size && !status.failed; i++) {
-      push(input[at + i] ?? 0);
+    for (let index = 0; index < size && !status.failed; index++) {
+      push(input[at + index] ?? 0);
     }
     at += size;
   };
@@ -134,7 +134,7 @@ export const inflate = (input: Uint8Array, limit: number): Option.Option<Uint8Ar
   // Repeats `size` bytes from `distance` back, which may run into what it writes.
   const copy = (size: number, distance: number): void => {
     status.failed ||= size === 0 || distance === 0 || distance > written;
-    for (let i = 0; i < size && !status.failed; i++) {
+    for (let index = 0; index < size && !status.failed; index++) {
       push(out[written - distance] ?? 0);
     }
   };
@@ -178,8 +178,8 @@ export const inflate = (input: Uint8Array, limit: number): Option.Option<Uint8Ar
     const distanceCount = bits(5) + 1;
     const codeCount = bits(4) + 4;
     const forCodes = repeat(0, 19).slice();
-    for (let i = 0; i < codeCount; i++) {
-      forCodes[CODE_LENGTH_ORDER[i] ?? 0] = bits(3);
+    for (let index = 0; index < codeCount; index++) {
+      forCodes[CODE_LENGTH_ORDER[index] ?? 0] = bits(3);
     }
     const lengths = codeLengths(huffman(forCodes), literalCount + distanceCount);
     compressed(

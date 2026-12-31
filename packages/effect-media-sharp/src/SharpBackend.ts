@@ -89,8 +89,8 @@ const toSharp = (image: Raster.RasterImage): Sharp =>
   sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } });
 
 const background = (color: Color.Color): SharpColor => {
-  const [r, g, b, a] = Color.toRgba8(color);
-  return { r, g, b, alpha: a / 255 };
+  const [result, group, second, first] = Color.toRgba8(color);
+  return { r: result, g: group, b: second, alpha: first / 255 };
 };
 
 // libheif's error for a codec it was built without: an HEIC, usually, since
@@ -113,7 +113,7 @@ const tryRead = <A>(
 const readable = (image: Encoded.EncodedImage) =>
   Effect.gen(function* () {
     const format = MediaType.toImageFormat(image.mediaType).pipe(
-      Option.filter((f) => Array.contains(decodable, f)),
+      Option.filter((field) => Array.contains(decodable, field)),
     );
     if (Option.isNone(format)) {
       return yield* unsupported(name, image.mediaType, "decode");

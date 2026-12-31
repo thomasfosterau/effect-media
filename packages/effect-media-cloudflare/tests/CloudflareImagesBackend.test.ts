@@ -84,7 +84,7 @@ describe("thumbnail", () => {
 
       log.length = 0;
       const huge = photo.slice();
-      const frame = huge.findIndex((byte, i) => byte === 0xff && huge[i + 1] === 0xc0);
+      const frame = huge.findIndex((byte, index) => byte === 0xff && huge[index + 1] === 0xc0);
       huge.set([0x4e, 0x20, 0x4e, 0x20], frame + 5); // 20,000 each way
       const error = yield* Effect.flip(
         Image.thumbnail(huge, { width: 8 }, { format: "webp" }).pipe(provided),

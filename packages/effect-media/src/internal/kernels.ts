@@ -31,14 +31,14 @@ export const fill = (width: number, height: number, rgba: Rgba): Uint8Array => {
 export const crop = (
   data: Uint8Array,
   stride: number,
-  x: number,
-  y: number,
+  xValue: number,
+  yValue: number,
   width: number,
   height: number,
 ): Uint8Array => {
   const out = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row++) {
-    const start = ((y + row) * stride + x) * 4;
+    const start = ((yValue + row) * stride + xValue) * 4;
     out.set(data.subarray(start, start + width * 4), row * width * 4);
   }
   return out;
@@ -47,8 +47,8 @@ export const crop = (
 // A half turn reverses the pixel order.
 const reverse = (src: Uint32Array, dst: Uint32Array): void => {
   const last = dst.length - 1;
-  for (let i = 0; i <= last; i++) {
-    dst[last - i] = src[i] ?? 0;
+  for (let index = 0; index <= last; index++) {
+    dst[last - index] = src[index] ?? 0;
   }
 };
 
@@ -61,13 +61,13 @@ const quarter = (
   height: number,
   clockwise: boolean,
 ): void => {
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    const column = clockwise ? height - 1 - y : y;
+  for (let yValue = 0; yValue < height; yValue++) {
+    const row = yValue * width;
+    const column = clockwise ? height - 1 - yValue : yValue;
     const first = clockwise ? 0 : width - 1;
     const step = clockwise ? height : -height;
-    for (let x = 0; x < width; x++) {
-      dst[first * height + x * step + column] = src[row + x] ?? 0;
+    for (let xValue = 0; xValue < width; xValue++) {
+      dst[first * height + xValue * step + column] = src[row + xValue] ?? 0;
     }
   }
 };
@@ -97,19 +97,22 @@ export const flip = (
   if (axis === "vertical") {
     const out = new Uint8Array(width * height * 4);
     const rowBytes = width * 4;
-    for (let y = 0; y < height; y++) {
-      out.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), (height - 1 - y) * rowBytes);
+    for (let yValue = 0; yValue < height; yValue++) {
+      out.set(
+        data.subarray(yValue * rowBytes, (yValue + 1) * rowBytes),
+        (height - 1 - yValue) * rowBytes,
+      );
     }
     return out;
   }
   const src = words(data);
   const out = output(width * height);
   const dst = out.words;
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
+  for (let yValue = 0; yValue < height; yValue++) {
+    const row = yValue * width;
     const end = row + width - 1;
-    for (let x = 0; x < width; x++) {
-      dst[end - x] = src[row + x] ?? 0;
+    for (let xValue = 0; xValue < width; xValue++) {
+      dst[end - xValue] = src[row + xValue] ?? 0;
     }
   }
   return out.bytes;
@@ -126,8 +129,11 @@ export const pad = (
   background: Rgba,
 ): Uint8Array => {
   const out = fill(outWidth, outHeight, background);
-  for (let y = 0; y < height; y++) {
-    out.set(data.subarray(y * width * 4, (y + 1) * width * 4), ((top + y) * outWidth + left) * 4);
+  for (let yValue = 0; yValue < height; yValue++) {
+    out.set(
+      data.subarray(yValue * width * 4, (yValue + 1) * width * 4),
+      ((top + yValue) * outWidth + left) * 4,
+    );
   }
   return out;
 };
@@ -144,15 +150,15 @@ export const resizeNearest = (
   const dst = out.words;
   // Sample at pixel centres, as libvips does; the source column depends only on x.
   const columns = new Uint32Array(outWidth);
-  for (let x = 0; x < outWidth; x++) {
-    columns[x] = Math.min(width - 1, Math.floor(((x + 0.5) * width) / outWidth));
+  for (let xValue = 0; xValue < outWidth; xValue++) {
+    columns[xValue] = Math.min(width - 1, Math.floor(((xValue + 0.5) * width) / outWidth));
   }
-  for (let y = 0; y < outHeight; y++) {
-    const sy = Math.min(height - 1, Math.floor(((y + 0.5) * height) / outHeight));
+  for (let yValue = 0; yValue < outHeight; yValue++) {
+    const sy = Math.min(height - 1, Math.floor(((yValue + 0.5) * height) / outHeight));
     const from = sy * width;
-    const to = y * outWidth;
-    for (let x = 0; x < outWidth; x++) {
-      dst[to + x] = src[from + (columns[x] ?? 0)] ?? 0;
+    const to = yValue * outWidth;
+    for (let xValue = 0; xValue < outWidth; xValue++) {
+      dst[to + xValue] = src[from + (columns[xValue] ?? 0)] ?? 0;
     }
   }
   return out.bytes;
@@ -173,18 +179,18 @@ export const resizeAverage = (
   outHeight: number,
 ): Uint8Array => {
   const out = new Uint8Array(outWidth * outHeight * 4);
-  for (let y = 0; y < outHeight; y++) {
-    const y0 = Math.floor((y * height) / outHeight);
-    const y1 = Math.max(y0 + 1, Math.ceil(((y + 1) * height) / outHeight));
-    for (let x = 0; x < outWidth; x++) {
-      const x0 = Math.floor((x * width) / outWidth);
-      const x1 = Math.max(x0 + 1, Math.ceil(((x + 1) * width) / outWidth));
-      const o = (y * outWidth + x) * 4;
-      const [r, g, b, a] = averageArea(data, width, x0, x1, y0, y1);
-      out[o] = r;
-      out[o + 1] = g;
-      out[o + 2] = b;
-      out[o + 3] = a;
+  for (let yValue = 0; yValue < outHeight; yValue++) {
+    const y0 = Math.floor((yValue * height) / outHeight);
+    const y1 = Math.max(y0 + 1, Math.ceil(((yValue + 1) * height) / outHeight));
+    for (let xValue = 0; xValue < outWidth; xValue++) {
+      const x0 = Math.floor((xValue * width) / outWidth);
+      const x1 = Math.max(x0 + 1, Math.ceil(((xValue + 1) * width) / outWidth));
+      const product = (yValue * outWidth + xValue) * 4;
+      const [radius, gain, second, first] = averageArea(data, width, x0, x1, y0, y1);
+      out[product] = radius;
+      out[product + 1] = gain;
+      out[product + 2] = second;
+      out[product + 3] = first;
     }
   }
   return out;
@@ -205,12 +211,12 @@ const averageArea = (
   let sumB = 0;
   for (let sy = y0; sy < y1; sy++) {
     for (let sx = x0; sx < x1; sx++) {
-      const i = (sy * width + sx) * 4;
-      const a = (data[i + 3] ?? 0) / 255;
-      sumA += a;
-      sumR += a * (data[i] ?? 0);
-      sumG += a * (data[i + 1] ?? 0);
-      sumB += a * (data[i + 2] ?? 0);
+      const product = (sy * width + sx) * 4;
+      const quotient = (data[product + 3] ?? 0) / 255;
+      sumA += quotient;
+      sumR += quotient * (data[product] ?? 0);
+      sumG += quotient * (data[product + 1] ?? 0);
+      sumB += quotient * (data[product + 2] ?? 0);
     }
   }
   const count = (x1 - x0) * (y1 - y0);
@@ -269,11 +275,11 @@ const dctGrid = (
   nx: number,
   ny: number,
   includeDc: boolean,
-  f: (cx: number, cy: number) => void,
+  transform: (cx: number, cy: number) => void,
 ): void => {
   for (let cy = 0; cy < ny; cy++) {
     for (let cx = cy > 0 || includeDc ? 0 : 1; cx * ny < nx * (ny - cy); cx++) {
-      f(cx, cy);
+      transform(cx, cy);
     }
   }
 };
@@ -304,15 +310,20 @@ export const thumbHashAspectRatio = (hash: Uint8Array): number => thumbHashHeade
 /** An `[r, g, b, a]` colour with channels in `[0, 1]`. */
 type Rgba01 = readonly [number, number, number, number];
 
-const clamp01 = (c: number): number => Math.max(0, Math.min(1, c));
+const clamp01 = (code: number): number => Math.max(0, Math.min(1, code));
 
 /** The average colour as `[r, g, b, a]` in `[0, 1]`, clamped to gamut. */
 export const thumbHashAverage = (hash: Uint8Array): Rgba01 => {
   const { lDc, pDc, qDc, hasAlpha, aDc } = thumbHashHeader(hash);
-  const b = lDc - (2 / 3) * pDc;
-  const r = (3 * lDc - b + qDc) / 2;
-  const g = r - qDc;
-  return [clamp01(r), clamp01(g), clamp01(b), hasAlpha ? aDc : 1];
+  const firstDifference = lDc - (2 / 3) * pDc;
+  const quotient = (3 * lDc - firstDifference + qDc) / 2;
+  const secondDifference = quotient - qDc;
+  return [
+    clamp01(quotient),
+    clamp01(secondDifference),
+    clamp01(firstDifference),
+    hasAlpha ? aDc : 1,
+  ];
 };
 
 /** An `[r, g, b, a]` colour in 0..255 units. */
@@ -320,18 +331,20 @@ type Rgba255 = [number, number, number, number];
 
 // The alpha-weighted average colour: RGB divided by the total alpha, in 0..255 units.
 const averageRgba = (data: Uint8Array, pixels: number): Rgba255 => {
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let a = 0;
-  for (let i = 0, j = 0; i < pixels; i++, j += 4) {
-    const alpha = (data[j + 3] ?? 0) / 255;
-    r += (alpha / 255) * (data[j] ?? 0);
-    g += (alpha / 255) * (data[j + 1] ?? 0);
-    b += (alpha / 255) * (data[j + 2] ?? 0);
-    a += alpha;
+  let radius = 0;
+  let gain = 0;
+  let second = 0;
+  let first = 0;
+  for (let index = 0, innerIndex = 0; index < pixels; index++, innerIndex += 4) {
+    const alpha = (data[innerIndex + 3] ?? 0) / 255;
+    radius += (alpha / 255) * (data[innerIndex] ?? 0);
+    gain += (alpha / 255) * (data[innerIndex + 1] ?? 0);
+    second += (alpha / 255) * (data[innerIndex + 2] ?? 0);
+    first += alpha;
   }
-  return a > 0 ? [r / a, g / a, b / a, a] : [r, g, b, a];
+  return first > 0
+    ? [radius / first, gain / first, second / first, first]
+    : [radius, gain, second, first];
 };
 
 /** An image's LPQA channels: luminance, yellow-blue, red-green, alpha. */
@@ -352,21 +365,21 @@ const toLpqa = (
   avgB: number,
 ): Lpqa => {
   const pixels = width * height;
-  const l: Array<number> = [];
-  const p: Array<number> = [];
-  const q: Array<number> = [];
-  const a: Array<number> = [];
-  for (let i = 0, j = 0; i < pixels; i++, j += 4) {
-    const alpha = (data[j + 3] ?? 0) / 255;
-    const r = avgR * (1 - alpha) + (alpha / 255) * (data[j] ?? 0);
-    const g = avgG * (1 - alpha) + (alpha / 255) * (data[j + 1] ?? 0);
-    const b = avgB * (1 - alpha) + (alpha / 255) * (data[j + 2] ?? 0);
-    l[i] = (r + g + b) / 3;
-    p[i] = (r + g) / 2 - b;
-    q[i] = r - g;
-    a[i] = alpha;
+  const length: Array<number> = [];
+  const point: Array<number> = [];
+  const quotient: Array<number> = [];
+  const amount: Array<number> = [];
+  for (let index = 0, innerIndex = 0; index < pixels; index++, innerIndex += 4) {
+    const alpha = (data[innerIndex + 3] ?? 0) / 255;
+    const firstSum = avgR * (1 - alpha) + (alpha / 255) * (data[innerIndex] ?? 0);
+    const secondSum = avgG * (1 - alpha) + (alpha / 255) * (data[innerIndex + 1] ?? 0);
+    const thirdSum = avgB * (1 - alpha) + (alpha / 255) * (data[innerIndex + 2] ?? 0);
+    length[index] = (firstSum + secondSum + thirdSum) / 3;
+    point[index] = (firstSum + secondSum) / 2 - thirdSum;
+    quotient[index] = firstSum - secondSum;
+    amount[index] = alpha;
   }
-  return { l, p, q, a };
+  return { l: length, p: point, q: quotient, a: amount };
 };
 
 // The DCT coefficient of a channel at grid position (cx, cy).
@@ -378,17 +391,17 @@ const dctCoefficient = (
   cy: number,
   fx: Array<number>,
 ): number => {
-  let f = 0;
-  for (let x = 0; x < width; x++) {
-    fx[x] = Math.cos((Math.PI / width) * cx * (x + 0.5));
+  let factor = 0;
+  for (let xValue = 0; xValue < width; xValue++) {
+    fx[xValue] = Math.cos((Math.PI / width) * cx * (xValue + 0.5));
   }
-  for (let y = 0; y < height; y++) {
-    const fy = Math.cos((Math.PI / height) * cy * (y + 0.5));
-    for (let x = 0; x < width; x++) {
-      f += (channel[x + y * width] ?? 0) * (fx[x] ?? 0) * fy;
+  for (let yValue = 0; yValue < height; yValue++) {
+    const fy = Math.cos((Math.PI / height) * cy * (yValue + 0.5));
+    for (let xValue = 0; xValue < width; xValue++) {
+      factor += (channel[xValue + yValue * width] ?? 0) * (fx[xValue] ?? 0) * fy;
     }
   }
-  return f / (width * height);
+  return factor / (width * height);
 };
 
 // A channel's DC term, normalized AC terms and AC scale.
@@ -404,17 +417,17 @@ const encodeChannel = (
   let scale = 0;
   const fx: Array<number> = [];
   dctGrid(nx, ny, true, (cx, cy) => {
-    const f = dctCoefficient(channel, width, height, cx, cy, fx);
+    const dctCoefficientValue = dctCoefficient(channel, width, height, cx, cy, fx);
     if (cx !== 0 || cy !== 0) {
-      ac.push(f);
-      scale = Math.max(scale, Math.abs(f));
+      ac.push(dctCoefficientValue);
+      scale = Math.max(scale, Math.abs(dctCoefficientValue));
     } else {
-      dc = f;
+      dc = dctCoefficientValue;
     }
   });
   if (scale) {
-    for (let i = 0; i < ac.length; i++) {
-      ac[i] = 0.5 + (0.5 / scale) * (ac[i] ?? 0);
+    for (let index = 0; index < ac.length; index++) {
+      ac[index] = 0.5 + (0.5 / scale) * (ac[index] ?? 0);
     }
   }
   return [dc, ac, scale];
@@ -426,11 +439,16 @@ export const thumbHashEncode = (data: Uint8Array, width: number, height: number)
   const lLimit = hasAlpha ? 5 : 7; // Use fewer luminance bits if there's alpha
   const lx = Math.max(1, Math.round((lLimit * width) / Math.max(width, height)));
   const ly = Math.max(1, Math.round((lLimit * height) / Math.max(width, height)));
-  const { l, p, q, a } = toLpqa(data, width, height, avgR, avgG, avgB);
-  const [lDc, lAc, lScale] = encodeChannel(l, Math.max(3, lx), Math.max(3, ly), width, height);
-  const [pDc, pAc, pScale] = encodeChannel(p, 3, 3, width, height);
-  const [qDc, qAc, qScale] = encodeChannel(q, 3, 3, width, height);
-  const [aDc, aAc, aScale] = hasAlpha ? encodeChannel(a, 5, 5, width, height) : [1, [], 0];
+  const {
+    l: length,
+    p: point,
+    q: quotient,
+    a: amount,
+  } = toLpqa(data, width, height, avgR, avgG, avgB);
+  const [lDc, lAc, lScale] = encodeChannel(length, Math.max(3, lx), Math.max(3, ly), width, height);
+  const [pDc, pAc, pScale] = encodeChannel(point, 3, 3, width, height);
+  const [qDc, qAc, qScale] = encodeChannel(quotient, 3, 3, width, height);
+  const [aDc, aAc, aScale] = hasAlpha ? encodeChannel(amount, 5, 5, width, height) : [1, [], 0];
 
   // Write the constants
   const isLandscape = width > height;
@@ -461,9 +479,9 @@ export const thumbHashEncode = (data: Uint8Array, width: number, height: number)
   let acIndex = 0;
   const channels = hasAlpha ? [lAc, pAc, qAc, aAc] : [lAc, pAc, qAc];
   for (const channel of channels) {
-    for (const f of channel) {
+    for (const factor of channel) {
       const at = acStart + (acIndex >> 1);
-      hash[at] = (hash[at] ?? 0) | (Math.round(15 * f) << ((acIndex++ & 1) << 2));
+      hash[at] = (hash[at] ?? 0) | (Math.round(15 * factor) << ((acIndex++ & 1) << 2));
     }
   }
   return Uint8Array.from(hash);
@@ -507,10 +525,12 @@ const acSum = (
   chroma: boolean,
 ): number => {
   let sum = 0;
-  let j = 0;
+  let innerIndex = 0;
   dctGrid(nx, ny, false, (cx, cy) => {
     const fy2 = (fy[cy] ?? 0) * 2;
-    sum += chroma ? (ac[j++] ?? 0) * ((fx[cx] ?? 0) * fy2) : (ac[j++] ?? 0) * (fx[cx] ?? 0) * fy2;
+    sum += chroma
+      ? (ac[innerIndex++] ?? 0) * ((fx[cx] ?? 0) * fy2)
+      : (ac[innerIndex++] ?? 0) * (fx[cx] ?? 0) * fy2;
   });
   return sum;
 };
@@ -528,31 +548,38 @@ const pixelLpqa = (
   channels: Channels,
   fx: Array<number>,
   fy: Array<number>,
-  x: number,
-  y: number,
+  xValue: number,
+  yValue: number,
   width: number,
   height: number,
 ): readonly [number, number, number, number] => {
-  for (let cx = 0, n = Math.max(header.lx, header.hasAlpha ? 5 : 3); cx < n; cx++) {
-    fx[cx] = Math.cos((Math.PI / width) * (x + 0.5) * cx);
+  for (let cx = 0, count = Math.max(header.lx, header.hasAlpha ? 5 : 3); cx < count; cx++) {
+    fx[cx] = Math.cos((Math.PI / width) * (xValue + 0.5) * cx);
   }
-  for (let cy = 0, n = Math.max(header.ly, header.hasAlpha ? 5 : 3); cy < n; cy++) {
-    fy[cy] = Math.cos((Math.PI / height) * (y + 0.5) * cy);
+  for (let cy = 0, count = Math.max(header.ly, header.hasAlpha ? 5 : 3); cy < count; cy++) {
+    fy[cy] = Math.cos((Math.PI / height) * (yValue + 0.5) * cy);
   }
-  const l = header.lDc + acSum(channels.l, fx, fy, header.lx, header.ly, false);
-  const p = header.pDc + acSum(channels.p, fx, fy, 3, 3, true);
-  const q = header.qDc + acSum(channels.q, fx, fy, 3, 3, true);
-  const a = header.hasAlpha ? header.aDc + acSum(channels.a, fx, fy, 5, 5, false) : header.aDc;
-  return [l, p, q, a];
+  const firstSum = header.lDc + acSum(channels.l, fx, fy, header.lx, header.ly, false);
+  const secondSum = header.pDc + acSum(channels.p, fx, fy, 3, 3, true);
+  const thirdSum = header.qDc + acSum(channels.q, fx, fy, 3, 3, true);
+  const fourthSum = header.hasAlpha
+    ? header.aDc + acSum(channels.a, fx, fy, 5, 5, false)
+    : header.aDc;
+  return [firstSum, secondSum, thirdSum, fourthSum];
 };
 
 export const thumbHashDecode = (hash: Uint8Array): ThumbHashImage => {
   const header = thumbHashHeader(hash);
-  const w = Math.round(header.ratio > 1 ? 32 : 32 * header.ratio);
-  const h = Math.round(header.ratio > 1 ? 32 / header.ratio : 32);
+  const rounded = Math.round(header.ratio > 1 ? 32 : 32 * header.ratio);
+  const secondRounded = Math.round(header.ratio > 1 ? 32 / header.ratio : 32);
   // A malformed header can store a zero grid dimension, which makes the ratio
   // infinite; hand back an empty image so the caller reports a bad hash.
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1) {
+  if (
+    !Number.isFinite(rounded) ||
+    !Number.isFinite(secondRounded) ||
+    rounded < 1 ||
+    secondRounded < 1
+  ) {
     return { width: 0, height: 0, data: new Uint8Array(0) };
   }
   // Read the varying factors (boost saturation by 1.25x to compensate for quantization)
@@ -564,31 +591,40 @@ export const thumbHashDecode = (hash: Uint8Array): ThumbHashImage => {
     q: decodeChannel(hash, reader, acStart, 3, 3, header.qScale * 1.25),
     a: header.hasAlpha ? decodeChannel(hash, reader, acStart, 5, 5, header.aScale) : [],
   };
-  const data = new Uint8Array(w * h * 4);
+  const data = new Uint8Array(rounded * secondRounded * 4);
   const fx: Array<number> = [];
   const fy: Array<number> = [];
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i += 4) {
-      const [l, p, q, a] = pixelLpqa(header, channels, fx, fy, x, y, w, h);
-      const b = l - (2 / 3) * p;
-      const r = (3 * l - b + q) / 2;
-      const g = r - q;
-      data[i] = Math.max(0, 255 * Math.min(1, r));
-      data[i + 1] = Math.max(0, 255 * Math.min(1, g));
-      data[i + 2] = Math.max(0, 255 * Math.min(1, b));
-      data[i + 3] = Math.max(0, 255 * Math.min(1, a));
+  for (let yValue = 0, index = 0; yValue < secondRounded; yValue++) {
+    for (let xValue = 0; xValue < rounded; xValue++, index += 4) {
+      const [length, point, firstQuotient, first] = pixelLpqa(
+        header,
+        channels,
+        fx,
+        fy,
+        xValue,
+        yValue,
+        rounded,
+        secondRounded,
+      );
+      const firstDifference = length - (2 / 3) * point;
+      const secondQuotient = (3 * length - firstDifference + firstQuotient) / 2;
+      const secondDifference = secondQuotient - firstQuotient;
+      data[index] = Math.max(0, 255 * Math.min(1, secondQuotient));
+      data[index + 1] = Math.max(0, 255 * Math.min(1, secondDifference));
+      data[index + 2] = Math.max(0, 255 * Math.min(1, firstDifference));
+      data[index + 3] = Math.max(0, 255 * Math.min(1, first));
     }
   }
-  return { width: w, height: h, data };
+  return { width: rounded, height: secondRounded, data };
 };
 
 // Premultiplied RGBA to straight alpha, in place.
 export const unpremultiply = (data: Uint8Array): Uint8Array => {
-  for (let i = 0; i < data.length; i += 4) {
-    const alpha = data[i + 3] ?? 0;
+  for (let index = 0; index < data.length; index += 4) {
+    const alpha = data[index + 3] ?? 0;
     if (alpha !== 0 && alpha !== 255) {
-      for (let c = i; c < i + 3; c++) {
-        data[c] = Math.min(255, Math.round(((data[c] ?? 0) * 255) / alpha));
+      for (let code = index; code < index + 3; code++) {
+        data[code] = Math.min(255, Math.round(((data[code] ?? 0) * 255) / alpha));
       }
     }
   }
@@ -611,9 +647,11 @@ export type ColourMatrix = readonly [
 // sRGB bytes by linear light. Fine enough that the steepest part of the curve,
 // near black, is off by less than a quarter of a level.
 const ENCODE_STEPS = 16_384;
-const encodeSrgb = Uint8Array.from({ length: ENCODE_STEPS + 1 }, (_, i) => {
-  const c = i / ENCODE_STEPS;
-  return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
+const encodeSrgb = Uint8Array.from({ length: ENCODE_STEPS + 1 }, (_, index) => {
+  const quotient = index / ENCODE_STEPS;
+  return Math.round(
+    255 * (quotient <= 0.0031308 ? quotient * 12.92 : 1.055 * quotient ** (1 / 2.4) - 0.055),
+  );
 });
 
 const toSrgbByte = (linear: number): number =>
@@ -630,12 +668,16 @@ export const convertColours = (
   matrix: ColourMatrix,
 ): void => {
   const [red, green, blue] = curves;
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const r = red[rgba[i] ?? 0] ?? 0;
-    const g = green[rgba[i + 1] ?? 0] ?? 0;
-    const b = blue[rgba[i + 2] ?? 0] ?? 0;
-    rgba[i] = toSrgbByte(matrix[0] * r + matrix[1] * g + matrix[2] * b);
-    rgba[i + 1] = toSrgbByte(matrix[3] * r + matrix[4] * g + matrix[5] * b);
-    rgba[i + 2] = toSrgbByte(matrix[6] * r + matrix[7] * g + matrix[8] * b);
+  for (let index = 0; index + 3 < rgba.length; index += 4) {
+    const redEntry = red[rgba[index] ?? 0] ?? 0;
+    const greenEntry = green[rgba[index + 1] ?? 0] ?? 0;
+    const blueEntry = blue[rgba[index + 2] ?? 0] ?? 0;
+    rgba[index] = toSrgbByte(matrix[0] * redEntry + matrix[1] * greenEntry + matrix[2] * blueEntry);
+    rgba[index + 1] = toSrgbByte(
+      matrix[3] * redEntry + matrix[4] * greenEntry + matrix[5] * blueEntry,
+    );
+    rgba[index + 2] = toSrgbByte(
+      matrix[6] * redEntry + matrix[7] * greenEntry + matrix[8] * blueEntry,
+    );
   }
 };

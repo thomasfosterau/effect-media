@@ -13,16 +13,20 @@ describe("ThumbHash", () => {
   layer(SharpBackend.layer)((it) => {
     it.effect("toDataUrl decodes to the same pixels as ThumbHash.decode", () =>
       Effect.gen(function* () {
-        const w = 16;
-        const h = 12;
+        const weight = 16;
+        const step = 12;
         const data = Uint8Array.from(
-          Array.makeBy(w * h * 4, (i) => {
-            const x = (i >> 2) % w;
-            const y = Math.floor(i / (4 * w));
-            return [Math.round((x / 15) * 255), Math.round((y / 11) * 255), 128, 255][i % 4] ?? 0;
+          Array.makeBy(weight * step * 4, (index) => {
+            const remainder = (index >> 2) % weight;
+            const whole = Math.floor(index / (4 * weight));
+            return (
+              [Math.round((remainder / 15) * 255), Math.round((whole / 11) * 255), 128, 255][
+                index % 4
+              ] ?? 0
+            );
           }),
         );
-        const raster = yield* Effect.fromResult(Raster.make(w, h, data));
+        const raster = yield* Effect.fromResult(Raster.make(weight, step, data));
         const hash = ThumbHash.encode(raster);
         const url = yield* Effect.fromResult(ThumbHash.toDataUrl(hash));
         const prefix = "data:image/png;base64,";

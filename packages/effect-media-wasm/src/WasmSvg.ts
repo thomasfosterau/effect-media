@@ -101,7 +101,7 @@ const load = (source: ModuleSource): Effect.Effect<void, MediaError.BackendUnava
 const validSize = (size: Option.Option<number>): boolean =>
   Option.match(size, {
     onNone: () => true,
-    onSome: (n) => Number.isInteger(n) && n > 0 && n <= Raster.maxDimension,
+    onSome: (count) => Number.isInteger(count) && count > 0 && count <= Raster.maxDimension,
   });
 
 const invalidSize = (options: RenderOptions): Option.Option<MediaError.InvalidTransform> =>

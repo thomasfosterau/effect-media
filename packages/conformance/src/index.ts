@@ -32,21 +32,25 @@ export const fixture = (file: string): Uint8Array =>
   new Uint8Array(readFileSync(new URL(`../fixtures/${file}`, import.meta.url)));
 
 /** The mean absolute difference per channel byte between two rasters of the same size. */
-export const meanError = (a: Raster.RasterImage, b: Raster.RasterImage): number => {
-  assert.strictEqual(a.width, b.width, "widths differ");
-  assert.strictEqual(a.height, b.height, "heights differ");
+export const meanError = (left: Raster.RasterImage, right: Raster.RasterImage): number => {
+  assert.strictEqual(left.width, right.width, "widths differ");
+  assert.strictEqual(left.height, right.height, "heights differ");
   return (
     Array.reduce(
-      Array.makeBy(a.data.length, (i) => i),
+      Array.makeBy(left.data.length, (index) => index),
       0,
-      (sum, i) => sum + Math.abs((a.data[i] ?? 0) - (b.data[i] ?? 0)),
-    ) / a.data.length
+      (sum, index) => sum + Math.abs((left.data[index] ?? 0) - (right.data[index] ?? 0)),
+    ) / left.data.length
   );
 };
 
-const pixelAt = (image: Raster.RasterImage, x: number, y: number): ReadonlyArray<number> =>
-  Option.match(Raster.pixel(image, x, y), {
-    onNone: () => assert.fail(`no pixel at ${x}, ${y}`),
+const pixelAt = (
+  image: Raster.RasterImage,
+  xValue: number,
+  yValue: number,
+): ReadonlyArray<number> =>
+  Option.match(Raster.pixel(image, xValue, yValue), {
+    onNone: () => assert.fail(`no pixel at ${xValue}, ${yValue}`),
     onSome: (rgba) => rgba,
   });
 
@@ -57,7 +61,10 @@ const assertNear = (
   what: string,
 ) =>
   assert.isTrue(
-    Array.every(Array.zip(actual, expected), ([a, e]) => Math.abs(a - e) <= tolerance),
+    Array.every(
+      Array.zip(actual, expected),
+      ([amount, end]) => Math.abs(amount - end) <= tolerance,
+    ),
     `${what}: ${actual.join(",")} is not within ${tolerance} of ${expected.join(",")}`,
   );
 
@@ -65,11 +72,14 @@ const text = (size: Pick<Raster.RasterImage, "width" | "height">): string =>
   `${size.width}x${size.height}`;
 
 const unwrap = <A, E>(result: Result.Result<A, E>): A =>
-  Result.match(result, { onFailure: (e) => assert.fail(String(e)), onSuccess: (a) => a });
+  Result.match(result, {
+    onFailure: (entry) => assert.fail(String(entry)),
+    onSuccess: (value) => value,
+  });
 
 // A small raster with a different value in every byte, to catch any misplaced pixel.
 const pattern = unwrap(
-  Raster.make(5, 3, Uint8Array.from(Array.makeBy(5 * 3 * 4, (i) => (i * 37 + 11) % 256))),
+  Raster.make(5, 3, Uint8Array.from(Array.makeBy(5 * 3 * 4, (index) => (index * 37 + 11) % 256))),
 );
 
 const sameBytes = (actual: Raster.RasterImage, expected: Raster.RasterImage, what: string) => {
@@ -111,7 +121,9 @@ const patched = (bytes: Uint8Array, at: number, values: ReadonlyArray<number>): 
 
 // Where a JPEG's baseline or progressive start-of-frame marker begins.
 const startOfFrame = (bytes: Uint8Array): number =>
-  bytes.findIndex((byte, i) => byte === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2));
+  bytes.findIndex(
+    (byte, index) => byte === 0xff && (bytes[index + 1] === 0xc0 || bytes[index + 1] === 0xc2),
+  );
 
 // How a JPEG's frame header or an AVIF's configuration says it stores colour.
 const chromaOf = (image: Encoded.EncodedImage): ChromaSubsampling => {

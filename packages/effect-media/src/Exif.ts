@@ -205,11 +205,11 @@ const withoutLocation = (
   const rewriteAll = Containers.hasDuplicates(bytes);
   const exif = Option.match(Option.flatMap(found.exif, fromTiff), {
     onNone: () => Containers.Change.Keep(),
-    onSome: (e) =>
-      HashMap.has(e.directories, "gps")
-        ? Containers.Change.Set({ bytes: toTiff(removeDirectory(e, "gps")) })
+    onSome: (entry) =>
+      HashMap.has(entry.directories, "gps")
+        ? Containers.Change.Set({ bytes: toTiff(removeDirectory(entry, "gps")) })
         : rewriteAll
-          ? Containers.Change.Set({ bytes: toTiff(e) })
+          ? Containers.Change.Set({ bytes: toTiff(entry) })
           : Containers.Change.Keep(),
   });
   const xmp = Option.match(found.xmp, {
@@ -233,14 +233,14 @@ const withoutLocation = (
 
 // --- editing -------------------------------------------------------------------
 
-const modifyTags = (self: Exif, directory: Directory, f: (tags: Tags) => Tags): Exif =>
+const modifyTags = (self: Exif, directory: Directory, transform: (tags: Tags) => Tags): Exif =>
   new Exif({
     littleEndian: self.littleEndian,
     thumbnail: self.thumbnail,
     directories: HashMap.set(
       self.directories,
       directory,
-      f(Option.getOrElse(HashMap.get(self.directories, directory), () => HashMap.empty())),
+      transform(Option.getOrElse(HashMap.get(self.directories, directory), () => HashMap.empty())),
     ),
   });
 
@@ -399,7 +399,7 @@ const timeAt = (self: Exif, tags: TimeTags): Option.Option<CaptureTime> =>
       );
       return {
         local: `${year}-${month}-${day}T${hour}:${minute}:${second}${fraction}`,
-        offset: Option.filter(text(self, "exif", tags.offset), (o) => OFFSET.test(o)),
+        offset: Option.filter(text(self, "exif", tags.offset), (output) => OFFSET.test(output)),
       };
     }),
   );
@@ -429,7 +429,7 @@ export const digitizedTime = (self: Exif): Option.Option<CaptureTime> =>
 
 const GPS_DATE = /^(\d{4}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01])$/;
 
-const twoDigits = (n: number): string => `${n}`.padStart(2, "0");
+const twoDigits = (count: number): string => `${count}`.padStart(2, "0");
 
 const isWholeBelow = (value: number, limit: number): boolean =>
   Number.isInteger(value) && value >= 0 && value < limit;

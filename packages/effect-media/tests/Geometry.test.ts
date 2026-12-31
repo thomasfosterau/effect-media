@@ -19,25 +19,25 @@ describe("Geometry", () => {
   });
 
   describe("Rect", () => {
-    const a = Geometry.rect(0, 0, 10, 10);
+    const rect = Geometry.rect(0, 0, 10, 10);
 
     it("contains excludes the right and bottom edges", () => {
-      assert.isTrue(Geometry.contains(a, Geometry.point(0, 0)));
-      assert.isTrue(Geometry.contains(a, Geometry.point(9.99, 9.99)));
-      assert.isFalse(Geometry.contains(a, Geometry.point(10, 5)));
+      assert.isTrue(Geometry.contains(rect, Geometry.point(0, 0)));
+      assert.isTrue(Geometry.contains(rect, Geometry.point(9.99, 9.99)));
+      assert.isFalse(Geometry.contains(rect, Geometry.point(10, 5)));
     });
 
     it("intersection is None for rectangles that only touch", () => {
-      assert.isTrue(Option.isNone(Geometry.intersection(a, Geometry.rect(10, 0, 5, 5))));
+      assert.isTrue(Option.isNone(Geometry.intersection(rect, Geometry.rect(10, 0, 5, 5))));
       assert.deepStrictEqual(
-        Geometry.intersection(a, Geometry.rect(5, 5, 10, 10)),
+        Geometry.intersection(rect, Geometry.rect(5, 5, 10, 10)),
         Option.some(Geometry.rect(5, 5, 5, 5)),
       );
     });
 
     it("union covers both rectangles", () => {
       assert.deepStrictEqual(
-        Geometry.union(a, Geometry.rect(20, -5, 5, 5)),
+        Geometry.union(rect, Geometry.rect(20, -5, 5, 5)),
         Geometry.rect(0, -5, 25, 15),
       );
     });
@@ -50,16 +50,19 @@ describe("Geometry", () => {
 
   describe("Matrix", () => {
     it("multiply applies self first, then that", () => {
-      const m = Geometry.multiply(Geometry.scale(2), Geometry.translate(10, 0));
-      assertPointClose(Geometry.transformPoint(Geometry.point(1, 1), m), Geometry.point(12, 2));
+      const matrix = Geometry.multiply(Geometry.scale(2), Geometry.translate(10, 0));
+      assertPointClose(
+        Geometry.transformPoint(Geometry.point(1, 1), matrix),
+        Geometry.point(12, 2),
+      );
     });
 
     it("rotate turns +x towards +y", () => {
-      const p = Geometry.transformPoint(
+      const point = Geometry.transformPoint(
         Geometry.point(1, 0),
         Geometry.rotate(Geometry.degrees(90)),
       );
-      assertPointClose(p, Geometry.point(0, 1));
+      assertPointClose(point, Geometry.point(0, 1));
     });
 
     it("invert is None for a singular matrix", () => {
@@ -70,16 +73,20 @@ describe("Geometry", () => {
       "invert undoes the transform",
       [Coordinate, Coordinate, Coordinate, Coordinate],
       ([angle, sx, tx, px]) => {
-        const m = pipe(
+        const matrix = pipe(
           Geometry.rotate(angle),
           Geometry.multiply(Geometry.scale(1 + Math.abs(sx) / 100, 2)),
           Geometry.multiply(Geometry.translate(tx, -tx)),
         );
-        const inverse = Option.getOrElse(Geometry.invert(m), () =>
+        const inverse = Option.getOrElse(Geometry.invert(matrix), () =>
           assert.fail("expected an invertible matrix"),
         );
-        const p = Geometry.point(px, -px);
-        assertPointClose(Geometry.transformPoint(Geometry.transformPoint(p, m), inverse), p, 1e-6);
+        const point = Geometry.point(px, -px);
+        assertPointClose(
+          Geometry.transformPoint(Geometry.transformPoint(point, matrix), inverse),
+          point,
+          1e-6,
+        );
       },
     );
 

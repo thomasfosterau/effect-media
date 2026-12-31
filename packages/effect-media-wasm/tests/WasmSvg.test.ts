@@ -27,7 +27,7 @@ const card = (title: string, subtitle: string, family = "Caladea") =>
 // How many pixels in the band from `top` to `bottom` are darker than the background.
 const inked = (raster: Raster.RasterImage, top: number, bottom: number): number =>
   Array.range(top * raster.width, bottom * raster.width - 1).filter(
-    (i) => (raster.data[i * 4] ?? 255) < 200,
+    (index) => (raster.data[index * 4] ?? 255) < 200,
   ).length;
 
 const square = (fill: string, extra = "") =>

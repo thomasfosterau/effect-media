@@ -10,7 +10,10 @@ import * as Raster from "../src/Raster.ts";
 const Side = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 }));
 
 const unwrap = <A>(result: Result.Result<A, { readonly message: string }>): A =>
-  Result.match(result, { onFailure: (error) => assert.fail(error.message), onSuccess: (a) => a });
+  Result.match(result, {
+    onFailure: (error) => assert.fail(error.message),
+    onSuccess: (value) => value,
+  });
 
 // Every pixel's RGBA bytes encode its position, so any misplaced pixel shows.
 const numbered = (width: number, height: number): Raster.RasterImage =>
@@ -18,14 +21,14 @@ const numbered = (width: number, height: number): Raster.RasterImage =>
     Raster.make(
       width,
       height,
-      Uint8Array.from(Array.makeBy(width * height * 4, (i) => (i * 7 + 3) % 256)),
+      Uint8Array.from(Array.makeBy(width * height * 4, (index) => (index * 7 + 3) % 256)),
     ),
     { onFailure: (error) => assert.fail(error.message), onSuccess: (raster) => raster },
   );
 
-const same = (a: Raster.RasterImage, b: Raster.RasterImage) => {
-  assert.strictEqual(`${a.width}x${a.height}`, `${b.width}x${b.height}`);
-  assert.deepStrictEqual(globalThis.Array.from(a.data), globalThis.Array.from(b.data));
+const same = (left: Raster.RasterImage, right: Raster.RasterImage) => {
+  assert.strictEqual(`${left.width}x${left.height}`, `${right.width}x${right.height}`);
+  assert.deepStrictEqual(globalThis.Array.from(left.data), globalThis.Array.from(right.data));
 };
 
 describe("Raster", () => {

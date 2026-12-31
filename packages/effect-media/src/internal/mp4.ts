@@ -76,7 +76,8 @@ export const readHeader = (bytes: Uint8Array, box: Box): Header => {
 const positive = (width: number, height: number): Option.Option<Geometry.Size> =>
   width > 0 && height > 0 ? Option.some(Geometry.size(width, height)) : Option.none();
 
-const headingOf = (y: number, x: number): number => (Math.atan2(y, x) * 180) / Math.PI;
+const headingOf = (yValue: number, xValue: number): number =>
+  (Math.atan2(yValue, xValue) * 180) / Math.PI;
 
 // The matrix and size that end a `tkhd`: how to place the picture on screen.
 const display = (bytes: Uint8Array, tkhd: Box) => {
@@ -107,9 +108,12 @@ const sampleEntries = (bytes: Uint8Array, trak: Box): ReadonlyArray<Box> =>
 const videoTrack = (bytes: Uint8Array, id: number, trak: Box, { codecId, box }: Entry): Track => {
   const codedSize = positive(be16(bytes, box.start + 24), be16(bytes, box.start + 26));
   const shown = Option.map(at(bytes, trak, "tkhd"), (tkhd) => display(bytes, tkhd));
-  const rotation = Option.match(shown, { onNone: () => 0 as const, onSome: (s) => s.rotation });
+  const rotation = Option.match(shown, {
+    onNone: () => 0 as const,
+    onSome: (state) => state.rotation,
+  });
   const upright = Option.orElse(
-    Option.flatMap(shown, (s) => s.size),
+    Option.flatMap(shown, (state) => state.size),
     () => codedSize,
   );
   return Track.Video({
@@ -249,13 +253,13 @@ const ISO_6709 =
 
 // Degrees, then minutes and seconds when present; the fraction is of the last.
 const angle = (sign = "+", degrees = "", minutes = "", seconds = "", fraction = ""): number => {
-  const [d, m, s] =
+  const [digits, message, text] =
     seconds !== ""
       ? [degrees, minutes, seconds + fraction]
       : minutes !== ""
         ? [degrees, minutes + fraction, "0"]
         : [degrees + fraction, "0", "0"];
-  return (sign === "-" ? -1 : 1) * (Number(d) + Number(m) / 60 + Number(s) / 3600);
+  return (sign === "-" ? -1 : 1) * (Number(digits) + Number(message) / 60 + Number(text) / 3600);
 };
 
 const position = (
@@ -283,7 +287,9 @@ const parseLoci = (bytes: Uint8Array, box: Box): Option.Option<Position> => {
   const isUtf16 = startsWith(bytes, [0xfe, 0xff], name);
   const end = isUtf16
     ? Option.getOrElse(
-        scan(name, (i) => (i >= box.end || be16(bytes, i) === 0 ? Option.some(i + 2) : i + 2)),
+        scan(name, (total) =>
+          total >= box.end || be16(bytes, total) === 0 ? Option.some(total + 2) : total + 2,
+        ),
         () => box.end,
       )
     : bytes.indexOf(0, name) + 1;
@@ -393,7 +399,7 @@ const runDuration = (bytes: Uint8Array, trun: Box, sampleDuration: number): numb
   const stride = width(flags, 0x100, 0x200, 0x400, 0x800);
   const present = Math.min(count, Math.floor((trun.end - first) / stride));
   return Array.reduce(
-    Array.makeBy(Math.max(0, present), (i) => first + i * stride),
+    Array.makeBy(Math.max(0, present), (index) => first + index * stride),
     0,
     (sum, sample) => sum + be32(bytes, sample),
   );
@@ -483,7 +489,7 @@ export const cleanXmp = (bytes: Uint8Array, box: Box, base: number): ReadonlyArr
 const table = (bytes: Uint8Array, box: Box, header: number, stride: number) => {
   const count = be32(bytes, box.start + header - 4);
   const present = Math.max(0, Math.floor((box.end - box.start - header) / stride));
-  return Array.makeBy(Math.min(count, present), (i) => box.start + header + i * stride);
+  return Array.makeBy(Math.min(count, present), (index) => box.start + header + index * stride);
 };
 
 // Where a track's samples are in the file, a chunk at a time. `None` when the

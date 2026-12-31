@@ -46,7 +46,7 @@ export const read = (bytes: Uint8Array, segment: Segment): Option.Option<Index> 
   if (directory + 2 > segment.end) {
     return Option.none();
   }
-  const fields = Array.makeBy(Math.max(1, u16(directory)), (i) => directory + 2 + i * 12);
+  const fields = Array.makeBy(Math.max(1, u16(directory)), (index) => directory + 2 + index * 12);
   return Array.findFirst(fields, (at) => at + 12 <= segment.end && u16(at) === ENTRIES_TAG).pipe(
     Option.map((at) => ({ length: u32(at + 4), at: tiffAt + u32(at + 8) })),
     Option.filter(
@@ -56,8 +56,8 @@ export const read = (bytes: Uint8Array, segment: Segment): Option.Option<Index> 
     Option.map(({ length, at: first }) => ({
       little,
       primaryAt: first - segment.start,
-      images: Array.makeBy(length / ENTRY_LENGTH - 1, (i) => {
-        const at = first + (i + 1) * ENTRY_LENGTH;
+      images: Array.makeBy(length / ENTRY_LENGTH - 1, (index) => {
+        const at = first + (index + 1) * ENTRY_LENGTH;
         const start = tiffAt + u32(at + 8);
         return { at: at - segment.start, start, end: start + u32(at + 4) };
       }),
