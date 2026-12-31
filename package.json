@@ -28,6 +28,7 @@
     "effect": "catalog:",
     "fallow": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:"
   },
   "engines": {
