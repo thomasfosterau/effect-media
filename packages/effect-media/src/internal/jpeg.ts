@@ -39,7 +39,9 @@ export const jpegSegments = (
 // The entropy-coded data stuffs every 0xFF it holds, so the first EOI after the
 // scan starts ends the primary image; anything after it is another image or a trailer.
 export const primaryEnd = (bytes: Uint8Array, scanAt: number): number => {
-  const eoi = bytes.findIndex((byte, i) => i > scanAt && byte === 0xff && bytes[i + 1] === 0xd9);
+  const eoi = bytes.findIndex(
+    (byte, index) => index > scanAt && byte === 0xff && bytes[index + 1] === 0xd9,
+  );
   return eoi === -1 ? bytes.length : eoi + 2;
 };
 

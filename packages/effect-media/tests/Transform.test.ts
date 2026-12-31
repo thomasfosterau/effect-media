@@ -103,8 +103,8 @@ describe("Transform.plan", () => {
   });
 
   it("auto-orients by turning orientations 5 to 8 on their side", () => {
-    const sizes = ([1, 2, 3, 4, 5, 6, 7, 8] as const).map((o) =>
-      sizeOf(planned([40, 30], [Transform.autoOrient()], o)),
+    const sizes = ([1, 2, 3, 4, 5, 6, 7, 8] as const).map((offset) =>
+      sizeOf(planned([40, 30], [Transform.autoOrient()], offset)),
     );
     assert.deepStrictEqual(sizes, [
       "40x30",
@@ -157,7 +157,9 @@ describe("Transform.plan", () => {
         Transform.plan({ width: 10, height: 10 }, [Transform.flip("vertical"), step]),
       );
       assert.deepStrictEqual(
-        error.pipe(Option.map((e) => (e instanceof MediaError.InvalidTransform ? e.index : -1))),
+        error.pipe(
+          Option.map((entry) => (entry instanceof MediaError.InvalidTransform ? entry.index : -1)),
+        ),
         Option.some(1),
       );
     });

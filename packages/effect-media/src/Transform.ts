@@ -97,8 +97,8 @@ export const resize = (options: ResizeOptions): Transform =>
   );
 
 /** Keeps a rectangle of the image. Offsets from 0 and sizes from 1, whole numbers up to 65535. */
-export const crop = (x: number, y: number, width: number, height: number): Transform =>
-  Transform.cases.Crop.make({ x, y, width, height }, unchecked);
+export const crop = (xValue: number, yValue: number, width: number, height: number): Transform =>
+  Transform.cases.Crop.make({ x: xValue, y: yValue, width, height }, unchecked);
 
 /** Rotates clockwise by 90, 180 or 270 degrees. */
 export const rotate = (degrees: 90 | 180 | 270): Transform =>
@@ -184,7 +184,7 @@ const ORIENT = {
   8: [{ _tag: "Rotate", degrees: 270 }],
 } as const satisfies { readonly [O in Orientation]: ReadonlyArray<Operation> };
 
-const atLeastOne = (n: number): number => Math.max(1, Math.round(n));
+const atLeastOne = (count: number): number => Math.max(1, Math.round(count));
 
 type ResizeStep = Extract<Transform, { _tag: "Resize" }>;
 
@@ -305,8 +305,8 @@ const describe = (step: Transform): string =>
       width === undefined && height === undefined
         ? "give a width, a height or both"
         : `width ${width} and height ${height} must be whole numbers from 1 to ${maxDimension}`,
-    Crop: ({ x, y, width, height }) =>
-      `rectangle ${x}, ${y}, ${width}×${height} needs whole-number offsets from 0 and sizes from 1, up to ${maxDimension}`,
+    Crop: ({ x: xValue, y: yValue, width, height }) =>
+      `rectangle ${xValue}, ${yValue}, ${width}×${height} needs whole-number offsets from 0 and sizes from 1, up to ${maxDimension}`,
     Rotate: ({ degrees }) => `${degrees} is not 90, 180 or 270 degrees`,
     Flip: ({ axis }) => `${axis} is not horizontal or vertical`,
     Pad: ({ top, right, bottom, left }) =>
@@ -360,8 +360,8 @@ export const plan = (
     (size) => size.width > maxDimension || size.height > maxDimension,
   );
   if (Option.isSome(tooLarge)) {
-    const { width: w, height: h } = tooLarge.value;
-    return Result.fail(new InvalidDimensions({ backend: "core", width: w, height: h }));
+    const { width: weight, height: step } = tooLarge.value;
+    return Result.fail(new InvalidDimensions({ backend: "core", width: weight, height: step }));
   }
   const overBudget = Array.findFirst(sizes, (size) =>
     Limits.checkPixels(limits, size, { backend: "core" }),

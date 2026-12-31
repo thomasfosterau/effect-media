@@ -47,9 +47,11 @@ const count = ({ type, value }: Field) =>
       : value.length;
 
 const tiff = (layout: Layout, little = true): Uint8Array => {
-  const u16 = (n: number) => (little ? [n & 0xff, n >> 8] : [n >> 8, n & 0xff]);
-  const u32 = (n: number) =>
-    little ? [...u16(n & 0xffff), ...u16(n >>> 16)] : [...u16(n >>> 16), ...u16(n & 0xffff)];
+  const u16 = (total: number) => (little ? [total & 0xff, total >> 8] : [total >> 8, total & 0xff]);
+  const u32 = (total: number) =>
+    little
+      ? [...u16(total & 0xffff), ...u16(total >>> 16)]
+      : [...u16(total >>> 16), ...u16(total & 0xffff)];
   const valueBytes = ({ type, value }: Field): Array<number> => {
     if (Predicate.isString(value)) {
       return [...globalThis.Array.from(new TextEncoder().encode(value)), 0];
@@ -57,7 +59,7 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
     if (type === 3) {
       return value.flatMap(u16);
     }
-    return type === 7 ? [...value] : value.flatMap((n) => u32(n >>> 0));
+    return type === 7 ? [...value] : value.flatMap((total) => u32(total >>> 0));
   };
 
   // Sizes first, so that pointers can be filled in when writing.
@@ -65,8 +67,8 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
     2 +
     fields.length * 12 +
     4 +
-    fields.reduce((sum, f) => {
-      const length = valueBytes(f).length;
+    fields.reduce((sum, value) => {
+      const length = valueBytes(value).length;
       return sum + (length > 4 ? length : 0);
     }, 0);
   const pointerCount = (layout.exif ? 1 : 0) + (layout.gps ? 1 : 0);
@@ -82,14 +84,14 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
   const writeIfd = (at: number, fields: ReadonlyArray<Field>, next: number) => {
     const sorted = Array.sort(
       fields,
-      Order.mapInput(Order.Number, (f: Field) => f.tag),
+      Order.mapInput(Order.Number, (value: Field) => value.tag),
     );
     // Values over 4 bytes go after the entries and the next-directory offset.
     const dataStart = at + 2 + sorted.length * 12 + 4;
     const { entries, overflow } = sorted.reduce(
-      (acc, f) => {
-        const bytes = valueBytes(f);
-        const header = [...u16(f.tag), ...u16(f.type), ...u32(count(f))];
+      (acc, value) => {
+        const bytes = valueBytes(value);
+        const header = [...u16(value.tag), ...u16(value.type), ...u32(count(value))];
         return bytes.length > 4
           ? {
               entries: [...acc.entries, ...header, ...u32(dataStart + acc.overflow.length)],
@@ -130,10 +132,16 @@ const tiff = (layout: Layout, little = true): Uint8Array => {
   return Uint8Array.from(out);
 };
 
-const ascii = (text: string): Array<number> => globalThis.Array.from(text, (c) => c.charCodeAt(0));
-const be16 = (n: number) => [n >> 8, n & 0xff];
-const be32 = (n: number) => [...be16(n >>> 16), ...be16(n & 0xffff)];
-const le32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24];
+const ascii = (text: string): Array<number> =>
+  globalThis.Array.from(text, (character) => character.charCodeAt(0));
+const be16 = (total: number) => [total >> 8, total & 0xff];
+const be32 = (total: number) => [...be16(total >>> 16), ...be16(total & 0xffff)];
+const le32 = (total: number) => [
+  total & 0xff,
+  (total >> 8) & 0xff,
+  (total >> 16) & 0xff,
+  total >>> 24,
+];
 
 const jpeg = (payload: Uint8Array): Uint8Array => {
   const app1 = [...ascii("Exif"), 0, 0, ...payload];
@@ -411,9 +419,9 @@ const listed = (bytes: Uint8Array, little = false) => {
   const at = text(bytes).indexOf("MPF") + 4;
   const view = new DataView(bytes.buffer, bytes.byteOffset + at);
   const images = view.getUint32(14, little) / 16;
-  return Array.makeBy(images, (i) => {
-    const size = view.getUint32(26 + i * 16 + 4, little);
-    const offset = i === 0 ? -at : view.getUint32(26 + i * 16 + 8, little);
+  return Array.makeBy(images, (index) => {
+    const size = view.getUint32(26 + index * 16 + 4, little);
+    const offset = index === 0 ? -at : view.getUint32(26 + index * 16 + 8, little);
     return bytes.subarray(at + offset, at + offset + size);
   });
 };
@@ -530,9 +538,10 @@ describe("Exif", () => {
       // Point the Exif directory back at IFD0.
       const view = new DataView(bytes.buffer);
       const ifd0Count = view.getUint16(8, true);
-      const pointer = globalThis.Array.from({ length: ifd0Count }, (_, i) => 10 + i * 12).find(
-        (at) => view.getUint16(at, true) === 0x8769,
-      );
+      const pointer = globalThis.Array.from(
+        { length: ifd0Count },
+        (_, index) => 10 + index * 12,
+      ).find((at) => view.getUint16(at, true) === 0x8769);
       view.setUint32((pointer ?? 0) + 8, 8, true);
       const exif = some(Exif.fromTiff(bytes));
       assert.deepStrictEqual(Exif.orientation(exif), Option.some(8));
@@ -680,14 +689,14 @@ describe("Exif", () => {
     it("fails for TIFF and unknown formats", () => {
       const tiffError = Result.getFailure(Exif.write(sample, edited));
       assert.deepStrictEqual(
-        Option.map(tiffError, (e) => e._tag),
+        Option.map(tiffError, (writeError) => writeError._tag),
         Option.some("UnsupportedOperation"),
       );
       const unknown = Result.getFailure(Exif.strip(Uint8Array.from(ascii("hello"))));
       assert.isTrue(Option.isNone(unknown));
       const unknownWrite = Result.getFailure(Exif.write(Uint8Array.from(ascii("hello")), edited));
       assert.deepStrictEqual(
-        Option.map(unknownWrite, (e) => e._tag),
+        Option.map(unknownWrite, (writeError) => writeError._tag),
         Option.some("UnsupportedFormat"),
       );
     });
@@ -843,7 +852,7 @@ describe("Exif", () => {
       const entries = [{ size: 0, offset: 0 }, ...images].flatMap(({ size, offset }) =>
         [0, size, offset, 0].flatMap(u32),
       );
-      const u16 = (n: number) => (little ? [n & 0xff, n >> 8] : be16(n));
+      const u16 = (total: number) => (little ? [total & 0xff, total >> 8] : be16(total));
       return segment(0xe2, [
         ...ascii("MPF"),
         0,
@@ -870,7 +879,7 @@ describe("Exif", () => {
           [
             exifSegment(exif),
             mpfSegment(
-              images.map((image, i) => ({ size: image.length, offset: offsets[i] ?? 0 })),
+              images.map((image, index) => ({ size: image.length, offset: offsets[index] ?? 0 })),
               little,
             ),
           ],
@@ -878,9 +887,15 @@ describe("Exif", () => {
         );
       const layout = build([]);
       const tiffAt = text(layout).indexOf("MPF") + 4;
-      const from = layout.length - trailer.length - images.reduce((n, i) => n + i.length, 0);
+      const from =
+        layout.length - trailer.length - images.reduce((total, image) => total + image.length, 0);
       return build(
-        images.map((_, i) => from - tiffAt + images.slice(0, i).reduce((n, j) => n + j.length, 0)),
+        images.map(
+          (_, index) =>
+            from -
+            tiffAt +
+            images.slice(0, index).reduce((total, image) => total + image.length, 0),
+        ),
       );
     };
     const gainMap = jpegOf([exifSegment(sample), segment(0xe1, ascii("hdrgm:Version"))]);
@@ -903,7 +918,7 @@ describe("Exif", () => {
         assert.include(text(images[2] ?? new Uint8Array()), "hdrgm:Version");
         assert.notInclude(text(out), "SEFT");
         assert.strictEqual(
-          images.reduce((n, image) => n + image.length, 0),
+          images.reduce((total, image) => total + image.length, 0),
           out.length,
         );
         assert.strictEqual(written(Exif.stripLocation(out)), out, "a second pass changes nothing");

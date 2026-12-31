@@ -6,7 +6,7 @@ import * as MediaType from "../src/MediaType.ts";
 const bytes = (...parts: ReadonlyArray<string | ReadonlyArray<number>>): Uint8Array =>
   Uint8Array.from(
     parts.flatMap((part) =>
-      Predicate.isString(part) ? Array.from(part, (c) => c.charCodeAt(0)) : part,
+      Predicate.isString(part) ? Array.from(part, (character) => character.charCodeAt(0)) : part,
     ),
   );
 

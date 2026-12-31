@@ -30,12 +30,13 @@ class Pixels extends Data.Class<{
 export type RasterImage = Pixels;
 
 /** Whether a value is a `RasterImage`. */
-export const isRasterImage = (u: unknown): u is RasterImage => u instanceof Pixels;
+export const isRasterImage = (input: unknown): input is RasterImage => input instanceof Pixels;
 
 /** Width and height must be positive integers no larger than this. */
 export const maxDimension = 65_535;
 
-const validDimension = (n: number): boolean => Number.isInteger(n) && n > 0 && n <= maxDimension;
+const validDimension = (count: number): boolean =>
+  Number.isInteger(count) && count > 0 && count <= maxDimension;
 
 /**
  * Wraps pixel data, checking that the dimensions are valid and that the buffer
@@ -90,22 +91,27 @@ export const size = (self: RasterImage): Geometry.Size => Geometry.size(self.wid
 /** The `[r, g, b, a]` bytes of the pixel at `(x, y)`, or `None` outside the image. */
 export const pixel = (
   self: RasterImage,
-  x: number,
-  y: number,
+  xValue: number,
+  yValue: number,
 ): Option.Option<readonly [number, number, number, number]> => {
   if (
-    !Number.isInteger(x) ||
-    !Number.isInteger(y) ||
-    x < 0 ||
-    y < 0 ||
-    x >= self.width ||
-    y >= self.height
+    !Number.isInteger(xValue) ||
+    !Number.isInteger(yValue) ||
+    xValue < 0 ||
+    yValue < 0 ||
+    xValue >= self.width ||
+    yValue >= self.height
   ) {
     return Option.none();
   }
-  const i = (y * self.width + x) * 4;
-  const d = self.data;
-  return Option.some([d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0, d[i + 3] ?? 0]);
+  const product = (yValue * self.width + xValue) * 4;
+  const data = self.data;
+  return Option.some([
+    data[product] ?? 0,
+    data[product + 1] ?? 0,
+    data[product + 2] ?? 0,
+    data[product + 3] ?? 0,
+  ]);
 };
 
 // For kernel output whose size follows from a valid input.
@@ -154,7 +160,7 @@ export const rotate = (self: RasterImage, degrees: 90 | 180 | 270): RasterImage 
 export const flip = (self: RasterImage, axis: "horizontal" | "vertical"): RasterImage =>
   raster(self.width, self.height, Kernels.flip(self.data, self.width, self.height, axis));
 
-const validEdge = (n: number): boolean => Number.isInteger(n) && n >= 0;
+const validEdge = (count: number): boolean => Number.isInteger(count) && count >= 0;
 
 /**
  * Adds a border of the given widths, filled with a colour. Fails with

@@ -6,11 +6,12 @@ import * as MediaType from "../src/MediaType.ts";
 
 // Files laid out as each camera writes them, with the sensor data left out.
 
-const ascii = (text: string): Array<number> => Array.from(text, (c) => c.charCodeAt(0));
-const le16 = (n: number) => [n & 0xff, n >> 8];
-const le32 = (n: number) => [...le16(n & 0xffff), ...le16(n >>> 16)];
-const be32 = (n: number) => le32(n).toReversed();
-const be16 = (n: number) => le16(n).toReversed();
+const ascii = (text: string): Array<number> =>
+  Array.from(text, (character) => character.charCodeAt(0));
+const le16 = (count: number) => [count & 0xff, count >> 8];
+const le32 = (count: number) => [...le16(count & 0xffff), ...le16(count >>> 16)];
+const be32 = (count: number) => le32(count).toReversed();
+const be16 = (count: number) => le16(count).toReversed();
 
 // A JPEG of one frame header and an empty scan. `marker` 0xC3 is lossless: sensor data.
 const jpeg = (width: number, height: number, marker = 0xc0): ReadonlyArray<number> => [
@@ -52,7 +53,7 @@ const tiff = (
   directories.forEach(({ at, tags, next = 0 }) => {
     out.set(le16(tags.length), at);
     let dataAt = at + 2 + tags.length * 12 + 4;
-    tags.forEach(([tag, value], i) => {
+    tags.forEach(([tag, value], index) => {
       const [type, count, data] = Predicate.isString(value)
         ? [2, value.length + 1, [...ascii(value), 0]]
         : Predicate.isNumber(value)
@@ -61,7 +62,7 @@ const tiff = (
       const inline = data.length <= 4;
       out.set(
         [...le16(tag), ...le16(type), ...le32(count), ...(inline ? data : le32(dataAt))],
-        at + 2 + i * 12,
+        at + 2 + index * 12,
       );
       if (!inline) {
         out.set(data, dataAt);
@@ -167,7 +168,7 @@ const box = (type: string, ...payload: ReadonlyArray<ReadonlyArray<number>>): Ar
 };
 
 const cr3 = (withTrack: boolean) => {
-  const uuid = Array.from({ length: 16 }, (_, i) => i);
+  const uuid = Array.from({ length: 16 }, (_, index) => index);
   const cmt1 = [...tiff([{ at: 8, tags: [[0x0112, 6]] }]).subarray(0, 64)];
   const track = (at: number) =>
     box(

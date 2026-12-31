@@ -131,7 +131,8 @@ const ascii = (bytes: Uint8Array, start: number, length: number): string =>
   String.fromCharCode(...bytes.subarray(start, start + length));
 
 const startsWith = (bytes: Uint8Array, signature: ReadonlyArray<number>, offset = 0): boolean =>
-  bytes.length >= offset + signature.length && signature.every((b, i) => bytes[offset + i] === b);
+  bytes.length >= offset + signature.length &&
+  signature.every((bound, index) => bytes[offset + index] === bound);
 
 // ISO base media file brands (the `ftyp` box) that identify still images.
 const AVIF_BRANDS: ReadonlyArray<string> = ["avif", "avis"];
@@ -158,8 +159,8 @@ const sniffIsoBmff = (bytes: Uint8Array): Option.Option<MediaType> => {
     ((bytes[0] ?? 0) << 24) | ((bytes[1] ?? 0) << 16) | ((bytes[2] ?? 0) << 8) | (bytes[3] ?? 0),
   );
   // The major brand, then the compatible brands after the 4-byte minor version.
-  const compatible = Array.makeBy(Math.max(0, Math.floor((boxSize - 16) / 4)), (i) =>
-    ascii(bytes, 16 + i * 4, 4),
+  const compatible = Array.makeBy(Math.max(0, Math.floor((boxSize - 16) / 4)), (index) =>
+    ascii(bytes, 16 + index * 4, 4),
   );
   const major = ascii(bytes, 8, 4);
   const brands = [major, ...compatible];

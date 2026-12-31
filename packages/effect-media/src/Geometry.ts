@@ -58,14 +58,14 @@ export const origin: Point = new Point({ x: 0, y: 0 });
 export const identity: Matrix = new Matrix({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
 
 /** Creates a point. */
-export const point = (x: number, y: number): Point => new Point({ x, y });
+export const point = (left: number, right: number): Point => new Point({ x: left, y: right });
 
 /** Creates a size. */
 export const size = (width: number, height: number): Size => new Size({ width, height });
 
 /** Creates a rectangle from its top-left corner and size. */
-export const rect = (x: number, y: number, width: number, height: number): Rect =>
-  new Rect({ x, y, width, height });
+export const rect = (xValue: number, yValue: number, width: number, height: number): Rect =>
+  new Rect({ x: xValue, y: yValue, width, height });
 
 /** Converts degrees to radians, the unit every angle in this library uses. */
 export const degrees = (value: number): number => (value * Math.PI) / 180;
@@ -93,8 +93,11 @@ export const contains: {
   (self: Rect, p: Point): boolean;
 } = dual(
   2,
-  (self: Rect, p: Point): boolean =>
-    p.x >= self.x && p.y >= self.y && p.x < self.x + self.width && p.y < self.y + self.height,
+  (self: Rect, part: Point): boolean =>
+    part.x >= self.x &&
+    part.y >= self.y &&
+    part.x < self.x + self.width &&
+    part.y < self.y + self.height,
 );
 
 /** The overlap of two rectangles, or `None` when they do not overlap. */
@@ -181,23 +184,26 @@ export const invert = (self: Matrix): Option.Option<Matrix> => {
 export const transformPoint: {
   (m: Matrix): (self: Point) => Point;
   (self: Point, m: Matrix): Point;
-} = dual(2, (self: Point, m: Matrix): Point =>
-  point(m.a * self.x + m.c * self.y + m.e, m.b * self.x + m.d * self.y + m.f),
+} = dual(2, (self: Point, matrix: Matrix): Point =>
+  point(
+    matrix.a * self.x + matrix.c * self.y + matrix.e,
+    matrix.b * self.x + matrix.d * self.y + matrix.f,
+  ),
 );
 
 /** The axis-aligned bounds of a rectangle after a transform, such as a rotated image's canvas. */
 export const transformRect: {
   (m: Matrix): (self: Rect) => Rect;
   (self: Rect, m: Matrix): Rect;
-} = dual(2, (self: Rect, m: Matrix): Rect => {
+} = dual(2, (self: Rect, matrix: Matrix): Rect => {
   const corners = [
-    transformPoint(point(self.x, self.y), m),
-    transformPoint(point(self.x + self.width, self.y), m),
-    transformPoint(point(self.x, self.y + self.height), m),
-    transformPoint(point(self.x + self.width, self.y + self.height), m),
+    transformPoint(point(self.x, self.y), matrix),
+    transformPoint(point(self.x + self.width, self.y), matrix),
+    transformPoint(point(self.x, self.y + self.height), matrix),
+    transformPoint(point(self.x + self.width, self.y + self.height), matrix),
   ];
-  const xs = corners.map((p) => p.x);
-  const ys = corners.map((p) => p.y);
+  const xs = corners.map((corner) => corner.x);
+  const ys = corners.map((corner) => corner.y);
   const x0 = Math.min(...xs);
   const y0 = Math.min(...ys);
   return rect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);

@@ -3,8 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Encoded from "../src/Encoded.ts";
 
-const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
-const u16 = (n: number) => [(n >>> 8) & 0xff, n & 0xff];
+const u32 = (count: number) => [
+  (count >>> 24) & 0xff,
+  (count >>> 16) & 0xff,
+  (count >>> 8) & 0xff,
+  count & 0xff,
+];
+const u16 = (count: number) => [(count >>> 8) & 0xff, count & 0xff];
 const box = (type: string, ...payload: ReadonlyArray<ReadonlyArray<number>>) => {
   const body = payload.flat();
   return [...u32(8 + body.length), ...new TextEncoder().encode(type), ...body];
@@ -19,7 +24,7 @@ const avif = (...transforms: ReadonlyArray<Property>) => {
     box("ispe", u32(0), u32(30), u32(20)),
     ...transforms.map(([type, value]) => box(type, [value])),
   ];
-  const associations = properties.map((_, i) => 0x80 | (i + 1));
+  const associations = properties.map((_, index) => 0x80 | (index + 1));
   return new Uint8Array([
     ...box("ftyp", [...new TextEncoder().encode("avif")], u32(0)),
     ...box(

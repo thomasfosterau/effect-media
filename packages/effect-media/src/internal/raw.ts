@@ -57,8 +57,8 @@ const reader = (bytes: Uint8Array) => {
     return end + 4 > bytes.length
       ? { entries: [], next: 0 }
       : {
-          entries: globalThis.Array.from({ length: count }, (_, i) => {
-            const at = offset + 2 + i * 12;
+          entries: globalThis.Array.from({ length: count }, (_, index) => {
+            const at = offset + 2 + index * 12;
             return { tag: u16(at), type: u16(at + 2), count: u32(at + 4), at: at + 8 };
           }),
           next: u32(end),
@@ -72,8 +72,8 @@ const reader = (bytes: Uint8Array) => {
       onSome: ({ type, count, at }) => {
         const size = type === 3 ? 2 : 4;
         const start = count * size <= 4 ? at : u32(at);
-        return globalThis.Array.from({ length: Math.min(count, MAX_DIRECTORIES) }, (_, i) =>
-          size === 2 ? u16(start + i * size) : u32(start + i * size),
+        return globalThis.Array.from({ length: Math.min(count, MAX_DIRECTORIES) }, (_, index) =>
+          size === 2 ? u16(start + index * size) : u32(start + index * size),
         );
       },
     });
@@ -150,8 +150,8 @@ const tiffRanges = (bytes: Uint8Array): ReadonlyArray<Range> => {
   const tiff = reader(bytes);
   const queue: Array<Directory> = [tiff.directory(tiff.first)];
   // `queue` grows as it is walked: each directory adds the ones it points at.
-  return Array.makeBy(MAX_DIRECTORIES, (i) => i).flatMap((i) => {
-    const ifd = queue[i];
+  return Array.makeBy(MAX_DIRECTORIES, (index) => index).flatMap((index) => {
+    const ifd = queue[index];
     if (ifd === undefined) {
       return [];
     }

@@ -19,7 +19,7 @@ const millis = (video: Video.Video) => Option.map(video.duration, Duration.toMil
 
 const indexOf = (bytes: Uint8Array, text: string, from = 0): number => {
   const signature = asciiBytes(text);
-  return bytes.findIndex((_, i) => i >= from && startsWith(bytes, signature, i));
+  return bytes.findIndex((_, index) => index >= from && startsWith(bytes, signature, index));
 };
 
 const h264 = (rotation: Video.Rotation, displayedSize: Geometry.Size) =>
@@ -166,10 +166,10 @@ describe("Video.read", () => {
       (file) =>
         Effect.gen(function* () {
           const bytes = fixture(file);
-          const cuts = Array.makeBy(50, (i) => bytes.subarray(0, (i * 149) % bytes.length));
-          const damaged = Array.makeBy(200, (i) => {
+          const cuts = Array.makeBy(50, (index) => bytes.subarray(0, (index * 149) % bytes.length));
+          const damaged = Array.makeBy(200, (index) => {
             const copy = bytes.slice();
-            copy.set([(i * 89) % 256, 0xff, 0xff], (i * 7919) % (bytes.length - 3));
+            copy.set([(index * 89) % 256, 0xff, 0xff], (index * 7919) % (bytes.length - 3));
             return copy;
           });
           yield* Effect.forEach(

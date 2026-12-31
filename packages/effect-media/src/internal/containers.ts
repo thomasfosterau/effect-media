@@ -173,7 +173,7 @@ const secondaryImages = (
   from: number,
   cleanImage: CleanImage,
 ): Option.Option<Secondary> => {
-  const [segment, ...others] = segments.filter((s) => Mpf.isMpf(bytes, s));
+  const [segment, ...others] = segments.filter((state) => Mpf.isMpf(bytes, state));
   if (segment === undefined || Array.isReadonlyArrayNonEmpty(others)) {
     return Option.none();
   }
@@ -184,7 +184,8 @@ const secondaryImages = (
     );
     const end = images.at(-1)?.end ?? from;
     const inOrder = images.every(
-      (image, i) => image.start >= (images[i - 1]?.end ?? from) && image.end > image.start,
+      (image, position) =>
+        image.start >= (images[position - 1]?.end ?? from) && image.end > image.start,
     );
     if (!inOrder || end > bytes.length) {
       return Option.none();
@@ -224,8 +225,8 @@ const secondaryOf = (
       )
     : Option.none();
 
-const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);
+const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
+  left.length === right.length && left.every((byte, index) => byte === right[index]);
 
 // Whether `extras` would change anything in a JPEG.
 const changesExtras = (bytes: Uint8Array, changes: Changes): boolean =>
@@ -620,8 +621,8 @@ const itemExtents = (
           ? Option.map(idat, (box) => box.start)
           : Option.none();
     return Option.map(origin, (start) =>
-      globalThis.Array.from({ length: extentCount }, (_, e) => {
-        const extentAt = extentsAt + e * extentSize + indexSize;
+      globalThis.Array.from({ length: extentCount }, (_, end) => {
+        const extentAt = extentsAt + end * extentSize + indexSize;
         const from =
           start + sized(bytes, baseAt, baseOffsetSize) + sized(bytes, extentAt, offsetSize);
         const length = sized(bytes, extentAt + offsetSize, lengthSize);
@@ -896,7 +897,7 @@ export const replace = (
  * Whether a file holds more than one EXIF block or main XMP packet. Only the
  * first is read, so an edit that must reach every copy replaces them all.
  */
-const moreThanOne = (n: ReadonlyArray<boolean>) => n.filter(Boolean).length > 1;
+const moreThanOne = (normals: ReadonlyArray<boolean>) => normals.filter(Boolean).length > 1;
 
 export const hasDuplicates = (bytes: Uint8Array): boolean =>
   Option.exists(containerOf(bytes), (container) => {
@@ -904,22 +905,22 @@ export const hasDuplicates = (bytes: Uint8Array): boolean =>
       return Option.exists(
         jpegSegments(bytes),
         ({ segments }) =>
-          moreThanOne(segments.map((s) => isExifSegment(bytes, s))) ||
-          moreThanOne(segments.map((s) => isApp1With(bytes, s, XMP_HEADER))),
+          moreThanOne(segments.map((segment) => isExifSegment(bytes, segment))) ||
+          moreThanOne(segments.map((segment) => isApp1With(bytes, segment, XMP_HEADER))),
       );
     }
     if (container === "png") {
       const { chunks } = pngChunks(bytes);
       return (
-        moreThanOne(chunks.map((c) => c.type === "eXIf")) ||
-        moreThanOne(chunks.map((c) => isXmpChunk(bytes, c)))
+        moreThanOne(chunks.map((chunk) => chunk.type === "eXIf")) ||
+        moreThanOne(chunks.map((chunk) => isXmpChunk(bytes, chunk)))
       );
     }
     if (container === "webp") {
       const chunks = webpChunks(bytes);
       return (
-        moreThanOne(chunks.map((c) => c.type === "EXIF")) ||
-        moreThanOne(chunks.map((c) => c.type === "XMP "))
+        moreThanOne(chunks.map((chunk) => chunk.type === "EXIF")) ||
+        moreThanOne(chunks.map((chunk) => chunk.type === "XMP "))
       );
     }
     return false;

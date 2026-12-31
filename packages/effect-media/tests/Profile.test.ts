@@ -5,17 +5,18 @@ import * as ImageBackend from "../src/ImageBackend.ts";
 import * as MediaType from "../src/MediaType.ts";
 import * as Raster from "../src/Raster.ts";
 
-const ascii = (text: string): Array<number> => Array.from(text, (c) => c.charCodeAt(0));
-const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
-const be32 = (n: number) => [...be16(n >>> 16), ...be16(n & 0xffff)];
-const fixed = (n: number) => be32(Math.round(n * 0x1_0000) >>> 0);
+const ascii = (text: string): Array<number> =>
+  Array.from(text, (character) => character.charCodeAt(0));
+const be16 = (count: number) => [(count >> 8) & 0xff, count & 0xff];
+const be32 = (count: number) => [...be16(count >>> 16), ...be16(count & 0xffff)];
+const fixed = (count: number) => be32(Math.round(count * 0x1_0000) >>> 0);
 
-const xyz = (x: number, y: number, z: number) => [
+const xyz = (xValue: number, yValue: number, zValue: number) => [
   ...ascii("XYZ "),
   ...be32(0),
-  ...fixed(x),
-  ...fixed(y),
-  ...fixed(z),
+  ...fixed(xValue),
+  ...fixed(yValue),
+  ...fixed(zValue),
 ];
 const curv = (...values: ReadonlyArray<number>) => [
   ...ascii("curv"),
@@ -40,9 +41,9 @@ const profile = (
   header.splice(16, 8, ...ascii(space), ...ascii("XYZ "));
   header.splice(36, 4, ...ascii("acsp"));
   const from = 128 + 4 + tags.length * 12;
-  const table = tags.flatMap(([name, data], i) =>
+  const table = tags.flatMap(([name, data], index) =>
     ascii(name).concat(
-      be32(from + tags.slice(0, i).reduce((n, [, earlier]) => n + earlier.length, 0)),
+      be32(from + tags.slice(0, index).reduce((total, [, earlier]) => total + earlier.length, 0)),
       be32(data.length),
     ),
   );
@@ -61,9 +62,9 @@ const adobe = (curve: ReadonlyArray<number>) =>
 
 const jpegWith = (icc: ReadonlyArray<number>, parts = 1): Uint8Array => {
   const size = Math.ceil(icc.length / parts);
-  const segments = Array.from({ length: parts }, (_, i) => {
-    const data = icc.slice(i * size, (i + 1) * size);
-    const payload = [...ascii("ICC_PROFILE"), 0, i + 1, parts, ...data];
+  const segments = Array.from({ length: parts }, (_, index) => {
+    const data = icc.slice(index * size, (index + 1) * size);
+    const payload = [...ascii("ICC_PROFILE"), 0, index + 1, parts, ...data];
     return [0xff, 0xe2, ...be16(payload.length + 2), ...payload];
   });
   // Segments may come in any order; their numbers say how they join.
@@ -110,7 +111,7 @@ const convert = (
 
 const assertPixel = (actual: ReadonlyArray<number>, expected: ReadonlyArray<number>) => {
   assert.isTrue(
-    actual.every((value, i) => Math.abs(value - (expected[i] ?? 0)) <= 1),
+    actual.every((value, index) => Math.abs(value - (expected[index] ?? 0)) <= 1),
     `${actual.join(",")} is not ${expected.join(",")}`,
   );
 };
@@ -123,8 +124,8 @@ describe("toSrgb", () => {
   it.effect("converts by a gamma, a table or a formula, and keeps alpha", () =>
     Effect.gen(function* () {
       const gamma = 563 / 256;
-      const table = Array.from({ length: 1024 }, (_, i) =>
-        Math.round(0xffff * (i / 1023) ** gamma),
+      const table = Array.from({ length: 1024 }, (_, index) =>
+        Math.round(0xffff * (index / 1023) ** gamma),
       );
       const curves = [
         curv(563),
@@ -173,7 +174,7 @@ describe("toSrgb", () => {
 
   it.effect("ignores a profile that is not one, and fails on one it cannot apply", () =>
     Effect.gen(function* () {
-      const junk = Array.from({ length: 200 }, (_, i) => i);
+      const junk = Array.from({ length: 200 }, (_, index) => index);
       assertPixel(yield* convert(jpegWith(junk), "jpeg", stored), [...stored, 77]);
       // A name, then a "zlib" stream that is not one.
       assertPixel(

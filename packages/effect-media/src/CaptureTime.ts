@@ -49,7 +49,9 @@ const xmpTime = (xmp: Xmp.Xmp, namespace: string, name: string): Option.Option<E
     Option.flatMap(({ text }) => Option.fromNullishOr(XMP_DATE.exec(text))),
     Option.map(([, local = "", offset]) => ({
       local,
-      offset: Option.map(Option.fromUndefinedOr(offset), (o) => (o === "Z" ? "+00:00" : o)),
+      offset: Option.map(Option.fromUndefinedOr(offset), (output) =>
+        output === "Z" ? "+00:00" : output,
+      ),
     })),
   );
 

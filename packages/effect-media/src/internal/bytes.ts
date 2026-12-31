@@ -8,10 +8,12 @@ const fromCharCodes = (bytes: Uint8Array): string =>
 export const ascii = (bytes: Uint8Array, at: number, length: number): string =>
   fromCharCodes(bytes.subarray(at, at + length));
 
-export const asciiBytes = (text: string): Array<number> => Array.from(text, (c) => c.charCodeAt(0));
+export const asciiBytes = (text: string): Array<number> =>
+  Array.from(text, (character) => character.charCodeAt(0));
 
 export const startsWith = (bytes: Uint8Array, signature: ReadonlyArray<number>, at = 0): boolean =>
-  bytes.length >= at + signature.length && signature.every((b, i) => bytes[at + i] === b);
+  bytes.length >= at + signature.length &&
+  signature.every((bound, index) => bytes[at + index] === bound);
 
 export const be16 = (bytes: Uint8Array, at: number): number =>
   ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
@@ -28,13 +30,20 @@ export const le16 = (bytes: Uint8Array, at: number): number =>
 export const le32 = (bytes: Uint8Array, at: number): number =>
   le16(bytes, at) + le16(bytes, at + 2) * 0x1_0000;
 
-const toBe16 = (n: number): Array<number> => [(n >>> 8) & 0xff, n & 0xff];
+const toBe16 = (count: number): Array<number> => [(count >>> 8) & 0xff, count & 0xff];
 
-export const toBe32 = (n: number): Array<number> => [...toBe16(n >>> 16), ...toBe16(n & 0xffff)];
+export const toBe32 = (count: number): Array<number> => [
+  ...toBe16(count >>> 16),
+  ...toBe16(count & 0xffff),
+];
 
-export const toLe24 = (n: number): Array<number> => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff];
+export const toLe24 = (count: number): Array<number> => [
+  count & 0xff,
+  (count >>> 8) & 0xff,
+  (count >>> 16) & 0xff,
+];
 
-export const toLe32 = (n: number): Array<number> => [...toLe24(n), (n >>> 24) & 0xff];
+export const toLe32 = (count: number): Array<number> => [...toLe24(count), (count >>> 24) & 0xff];
 
 export const concat = (parts: ReadonlyArray<Uint8Array | ReadonlyArray<number>>): Uint8Array => {
   const joined = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -61,12 +70,12 @@ const PERCENT_ESCAPE = /%([0-9A-F]{2})|[^%]/g;
 
 /** The UTF-8 bytes of a string; lone surrogates, which cannot be encoded, become `?`. */
 export const encodeText = (text: string): Array<number> => {
-  const wellFormed = text.replace(/[\uD800-\uDFFF]/g, (c, at: number) => {
-    const code = c.charCodeAt(0);
+  const wellFormed = text.replace(/[\uD800-\uDFFF]/g, (character, at: number) => {
+    const code = character.charCodeAt(0);
     const pair = code < 0xdc00 ? text.charCodeAt(at + 1) : text.charCodeAt(at - 1);
     const isPaired =
       code < 0xdc00 ? pair >= 0xdc00 && pair <= 0xdfff : pair >= 0xd800 && pair < 0xdc00;
-    return isPaired ? c : "?";
+    return isPaired ? character : "?";
   });
   return Array.from(encodeURIComponent(wellFormed).matchAll(PERCENT_ESCAPE), ([match, hex]) =>
     hex === undefined ? match.charCodeAt(0) : Number.parseInt(hex, 16),
@@ -74,8 +83,11 @@ export const encodeText = (text: string): Array<number> => {
 };
 
 // The CRC-32 that PNG chunks carry (ISO 3309, as in zlib).
-const CRC_TABLE: ReadonlyArray<number> = Array.from({ length: 256 }, (_, n) =>
-  Array.from({ length: 8 }).reduce<number>((c) => (c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1), n),
+const CRC_TABLE: ReadonlyArray<number> = Array.from({ length: 256 }, (_, index) =>
+  Array.from({ length: 8 }).reduce<number>(
+    (total) => (total & 1 ? 0xedb88320 ^ (total >>> 1) : total >>> 1),
+    index,
+  ),
 );
 
 export const crc32 = (bytes: Uint8Array): number =>

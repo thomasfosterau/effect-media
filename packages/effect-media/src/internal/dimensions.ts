@@ -99,8 +99,8 @@ const propertiesOf = (bytes: Uint8Array, ipma: Box, item: number): ReadonlyArray
       return [];
     }
     // The top bit of each association marks it essential; the rest is the index.
-    return Array.makeBy(associations, (n) =>
-      wideIndices ? be16(bytes, first + n * 2) & 0x7fff : (bytes[first + n] ?? 0) & 0x7f,
+    return Array.makeBy(associations, (index) =>
+      wideIndices ? be16(bytes, first + index * 2) & 0x7fff : (bytes[first + index] ?? 0) & 0x7f,
     );
   };
   return entry(ipma.start + 8, be32(bytes, ipma.start + 4));
@@ -132,7 +132,9 @@ const then = (first: Matrix, next: Matrix): Matrix => [
 
 const orientationOf = (matrix: Matrix): Orientation =>
   Option.getOrElse(
-    Array.findFirst(ORIENTATIONS, (o) => MATRIX[o].every((value, i) => value === matrix[i])),
+    Array.findFirst(ORIENTATIONS, (orientation) =>
+      MATRIX[orientation].every((value, index) => value === matrix[index]),
+    ),
     (): Orientation => 1,
   );
 
@@ -190,7 +192,7 @@ const primary = (bytes: Uint8Array): Option.Option<Primary> =>
       const matrix = Array.reduce<Box, Matrix>(own, MATRIX[1], (sum, property) =>
         Option.match(transformOf(bytes, property), {
           onNone: () => sum,
-          onSome: (o) => then(sum, MATRIX[o]),
+          onSome: (orientation) => then(sum, MATRIX[orientation]),
         }),
       );
       return { extent, orientation: orientationOf(matrix) };

@@ -42,7 +42,7 @@ const isRaw = (self: EncodedImage): boolean =>
   Record.values(MediaType.rawMediaType).some((mediaType) => mediaType === self.mediaType);
 
 const isHeif = (self: EncodedImage): boolean =>
-  Option.exists(format(self), (f) => f === "avif" || f === "heif");
+  Option.exists(format(self), (field) => field === "avif" || field === "heif");
 
 /**
  * The pixel size an image's header declares, read without decoding it: the
@@ -53,8 +53,10 @@ const isHeif = (self: EncodedImage): boolean =>
  * backends apply when decoding. Use {@link displayedSize} for the size shown upright.
  */
 export const dimensions = (self: EncodedImage): Option.Option<Geometry.Size> =>
-  Option.flatMap(format(self), (f) =>
-    Option.map(Dimensions.read(self.bytes, f), ({ width, height }) => Geometry.size(width, height)),
+  Option.flatMap(format(self), (field) =>
+    Option.map(Dimensions.read(self.bytes, field), ({ width, height }) =>
+      Geometry.size(width, height),
+    ),
   );
 
 /**
@@ -63,7 +65,10 @@ export const dimensions = (self: EncodedImage): Option.Option<Geometry.Size> =>
  * for formats whose frames this library does not count (JPEG XL).
  */
 export const frameCount = (self: EncodedImage): number =>
-  Option.match(format(self), { onNone: () => 1, onSome: (f) => Frames.count(self.bytes, f) });
+  Option.match(format(self), {
+    onNone: () => 1,
+    onSome: (field) => Frames.count(self.bytes, field),
+  });
 
 /**
  * The EXIF orientation that turns the decoded pixels upright, which

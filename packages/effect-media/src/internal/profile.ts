@@ -63,7 +63,7 @@ const png = (bytes: Uint8Array): Declared => {
   const { chunks } = pngChunks(bytes);
   const chunk = (type: string) =>
     Option.map(
-      Array.findFirst(chunks, (c) => c.type === type),
+      Array.findFirst(chunks, (current) => current.type === type),
       ({ start, dataEnd }) => bytes.subarray(start + 8, dataEnd),
     );
   return {
@@ -126,7 +126,8 @@ interface Conversion {
   readonly matrix: ColourMatrix;
 }
 
-const srgbCurve: Curve = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const srgbCurve: Curve = (code) =>
+  code <= 0.04045 ? code / 12.92 : ((code + 0.055) / 1.055) ** 2.4;
 
 const IDENTITY: ColourMatrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -137,11 +138,11 @@ const XYZ_D50_TO_SRGB: ColourMatrix = [
   1.405386058324125,
 ];
 
-const multiply = (a: ColourMatrix, b: ColourMatrix): ColourMatrix => {
+const multiply = (left: ColourMatrix, right: ColourMatrix): ColourMatrix => {
   const cell = (row: 0 | 3 | 6, column: 0 | 1 | 2) =>
-    a[row] * b[column] +
-    (a[row + 1] ?? 0) * (b[column + 3] ?? 0) +
-    (a[row + 2] ?? 0) * (b[column + 6] ?? 0);
+    left[row] * right[column] +
+    (left[row + 1] ?? 0) * (right[column + 3] ?? 0) +
+    (left[row + 2] ?? 0) * (right[column + 6] ?? 0);
   return [
     cell(0, 0),
     cell(0, 1),
@@ -194,15 +195,15 @@ const curveAt = (icc: Uint8Array, at: number): Option.Option<Curve> => {
       return Option.none();
     }
     if (count === 0) {
-      return Option.some((x) => x);
+      return Option.some((xValue) => xValue);
     }
     if (count === 1) {
       const gamma = be16(icc, at + 12) / 256;
-      return Option.some((x) => x ** gamma);
+      return Option.some((xValue) => xValue ** gamma);
     }
-    const entry = (i: number) => be16(icc, at + 12 + i * 2) / 0xffff;
-    return Option.some((x) => {
-      const position = x * (count - 1);
+    const entry = (index: number) => be16(icc, at + 12 + index * 2) / 0xffff;
+    return Option.some((xValue) => {
+      const position = xValue * (count - 1);
       const low = Math.min(Math.floor(position), count - 2);
       return entry(low) + (entry(low + 1) - entry(low)) * (position - low);
     });
@@ -210,15 +211,33 @@ const curveAt = (icc: Uint8Array, at: number): Option.Option<Curve> => {
   if (type !== "para") {
     return Option.none();
   }
-  const p = (i: number) => s15Fixed16(icc, at + 12 + i * 4);
-  const [g, a, b, c, d, e, f] = [p(0), p(1), p(2), p(3), p(4), p(5), p(6)];
-  const power = (x: number) => Math.max(0, a * x + b) ** g;
+  const predicate = (index: number) => s15Fixed16(icc, at + 12 + index * 4);
+  const [group, first, second, third, delta, end, value] = [
+    predicate(0),
+    predicate(1),
+    predicate(2),
+    predicate(3),
+    predicate(4),
+    predicate(5),
+    predicate(6),
+  ];
+  const power = (xValue: number) => Math.max(0, first * xValue + second) ** group;
   return Match.value(be16(icc, at + 8)).pipe(
-    Match.when(0, () => Option.some<Curve>((x) => x ** g)),
-    Match.when(1, () => Option.some<Curve>((x) => (x >= -b / a ? power(x) : 0))),
-    Match.when(2, () => Option.some<Curve>((x) => (x >= -b / a ? power(x) + c : c))),
-    Match.when(3, () => Option.some<Curve>((x) => (x >= d ? power(x) : c * x))),
-    Match.when(4, () => Option.some<Curve>((x) => (x >= d ? power(x) + e : c * x + f))),
+    Match.when(0, () => Option.some<Curve>((xValue) => xValue ** group)),
+    Match.when(1, () =>
+      Option.some<Curve>((xValue) => (xValue >= -second / first ? power(xValue) : 0)),
+    ),
+    Match.when(2, () =>
+      Option.some<Curve>((xValue) => (xValue >= -second / first ? power(xValue) + third : third)),
+    ),
+    Match.when(3, () =>
+      Option.some<Curve>((xValue) => (xValue >= delta ? power(xValue) : third * xValue)),
+    ),
+    Match.when(4, () =>
+      Option.some<Curve>((xValue) =>
+        xValue >= delta ? power(xValue) + end : third * xValue + value,
+      ),
+    ),
     Match.orElse(() => Option.none()),
   );
 };
@@ -234,13 +253,13 @@ const fromIcc = (icc: Uint8Array): Option.Option<Read> => {
     return Option.none();
   }
   const count = Math.min(be32(icc, HEADER_LENGTH), Math.floor((icc.length - HEADER_LENGTH) / 12));
-  const tags = Array.makeBy(count, (i) => {
-    const at = HEADER_LENGTH + 4 + i * 12;
+  const tags = Array.makeBy(count, (index) => {
+    const at = HEADER_LENGTH + 4 + index * 12;
     return { name: ascii(icc, at, 4), offset: be32(icc, at + 4) };
   });
   const tag = (name: string) =>
     Option.map(
-      Array.findFirst(tags, (t) => t.name === name),
+      Array.findFirst(tags, (target) => target.name === name),
       ({ offset }) => offset,
     );
   const curve = (name: string) => Option.flatMap(tag(name), (at) => curveAt(icc, at));
@@ -257,7 +276,7 @@ const fromIcc = (icc: Uint8Array): Option.Option<Read> => {
   const conversion: Option.Option<Conversion> = !isXyz
     ? Option.none()
     : space === "GRAY"
-      ? Option.map(curve("kTRC"), (k) => ({ curves: [k, k, k], matrix: IDENTITY }))
+      ? Option.map(curve("kTRC"), (key) => ({ curves: [key, key, key], matrix: IDENTITY }))
       : space === "RGB "
         ? Option.map(
             Option.all([
@@ -268,18 +287,18 @@ const fromIcc = (icc: Uint8Array): Option.Option<Read> => {
               curve("gTRC"),
               curve("bTRC"),
             ]),
-            ([r, g, b, ...curves]) => ({
+            ([result, group, bound, ...curves]) => ({
               curves,
               matrix: multiply(XYZ_D50_TO_SRGB, [
-                r[0] ?? 0,
-                g[0] ?? 0,
-                b[0] ?? 0,
-                r[1] ?? 0,
-                g[1] ?? 0,
-                b[1] ?? 0,
-                r[2] ?? 0,
-                g[2] ?? 0,
-                b[2] ?? 0,
+                result[0] ?? 0,
+                group[0] ?? 0,
+                bound[0] ?? 0,
+                result[1] ?? 0,
+                group[1] ?? 0,
+                bound[1] ?? 0,
+                result[2] ?? 0,
+                group[2] ?? 0,
+                bound[2] ?? 0,
               ]),
             }),
           )
@@ -294,12 +313,14 @@ const fromIcc = (icc: Uint8Array): Option.Option<Read> => {
   );
 };
 
-const LEVELS = Array.makeBy(256, (i) => i / 255);
+const LEVELS = Array.makeBy(256, (index) => index / 255);
 
 // Whether a conversion is sRGB itself, so that running it could only add rounding.
 const isSrgb = ({ curves, matrix }: Conversion): boolean =>
-  matrix.every((cell, i) => Math.abs(cell - (IDENTITY[i] ?? 0)) < 0.003) &&
-  curves.every((curve) => LEVELS.every((x) => Math.abs(curve(x) - srgbCurve(x)) < 0.002));
+  matrix.every((cell, index) => Math.abs(cell - (IDENTITY[index] ?? 0)) < 0.003) &&
+  curves.every((curve) =>
+    LEVELS.every((xValue) => Math.abs(curve(xValue) - srgbCurve(xValue)) < 0.002),
+  );
 
 // Which of a file's declarations to follow.
 const choose = ({ icc, coded, prefers }: Declared): Option.Option<Read> => {
@@ -313,10 +334,14 @@ const choose = ({ icc, coded, prefers }: Declared): Option.Option<Read> => {
 
 const run = (rgba: Uint8Array, conversion: Conversion): void => {
   if (!isSrgb(conversion)) {
-    const [r, g, b] = conversion.curves;
+    const [firstCurve, secondCurve, thirdCurve] = conversion.curves;
     convertColours(
       rgba,
-      [Float64Array.from(LEVELS, r), Float64Array.from(LEVELS, g), Float64Array.from(LEVELS, b)],
+      [
+        Float64Array.from(LEVELS, firstCurve),
+        Float64Array.from(LEVELS, secondCurve),
+        Float64Array.from(LEVELS, thirdCurve),
+      ],
       conversion.matrix,
     );
   }

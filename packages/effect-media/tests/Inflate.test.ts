@@ -6,18 +6,21 @@ import { inflate } from "../src/internal/inflate.ts";
 const inputs: ReadonlyArray<readonly [string, Uint8Array]> = [
   ["empty", new Uint8Array()],
   ["repetitive", new Uint8Array(100_000).fill(7)],
-  ["varied", Uint8Array.from({ length: 50_000 }, (_, i) => (i * i * 31 + (i >> 5)) & 0xff)],
+  [
+    "varied",
+    Uint8Array.from({ length: 50_000 }, (_, index) => (index * index * 31 + (index >> 5)) & 0xff),
+  ],
   ["text", new TextEncoder().encode("the quick brown fox jumps over the lazy dog. ".repeat(200))],
 ];
 
 describe("inflate", () => {
   it.each(inputs)("reads what zlib writes: %s", (_, data) => {
     // Level 0 stores blocks, strategy 4 uses the fixed codes, and the rest build their own.
-    [{ level: 0 }, { level: 1 }, { level: 9 }, { strategy: 4 }].forEach((options, i) => {
+    [{ level: 0 }, { level: 1 }, { level: 9 }, { strategy: 4 }].forEach((options, index) => {
       const out = inflate(new Uint8Array(deflateSync(data, options)), data.length);
       assert.isTrue(
         Option.exists(out, (bytes) => Buffer.compare(bytes, data) === 0),
-        `option ${i}`,
+        `option ${index}`,
       );
     });
   });

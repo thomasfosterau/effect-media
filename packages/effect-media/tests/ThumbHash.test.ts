@@ -12,7 +12,10 @@ import * as ThumbHash from "../src/ThumbHash.ts";
 // `thumbhash` 0.1.1 on npm (evanw/thumbhash), from the same images built below.
 
 const unwrap = <A>(result: Result.Result<A, { readonly message: string }>): A =>
-  Result.match(result, { onFailure: (error) => assert.fail(error.message), onSuccess: (a) => a });
+  Result.match(result, {
+    onFailure: (error) => assert.fail(error.message),
+    onSuccess: (value) => value,
+  });
 
 const raster = (width: number, height: number, data: Uint8Array): Raster.RasterImage =>
   unwrap(Raster.make(width, height, data));
@@ -21,7 +24,7 @@ const raster = (width: number, height: number, data: Uint8Array): Raster.RasterI
 const image = (
   width: number,
   height: number,
-  f: (x: number, y: number) => readonly [number, number, number, number],
+  transform: (x: number, y: number) => readonly [number, number, number, number],
 ): Raster.RasterImage =>
   raster(
     width,
@@ -29,26 +32,34 @@ const image = (
     Uint8Array.from(
       Array.makeBy(
         width * height * 4,
-        (i) => f((i >> 2) % width, Math.floor(i / (4 * width)))[i % 4] ?? 0,
+        (index) => transform((index >> 2) % width, Math.floor(index / (4 * width)))[index % 4] ?? 0,
       ),
     ),
   );
 
 // 16x12 gradient: r follows x, g follows y, b constant, opaque.
 const gradient = (): Raster.RasterImage =>
-  image(16, 12, (x, y) => [Math.round((x / 15) * 255), Math.round((y / 11) * 255), 128, 255]);
+  image(16, 12, (left, right) => [
+    Math.round((left / 15) * 255),
+    Math.round((right / 11) * 255),
+    128,
+    255,
+  ]);
 
 // 8x8 solid colour.
 const solid = (): Raster.RasterImage => unwrap(Raster.fill(8, 8, Color.rgb8(200, 30, 90)));
 
 // 10x10, left half opaque red, right half fully transparent.
-const transparent = (): Raster.RasterImage => image(10, 10, (x) => [255, 0, 0, x < 5 ? 255 : 0]);
+const transparent = (): Raster.RasterImage =>
+  image(10, 10, (xValue) => [255, 0, 0, xValue < 5 ? 255 : 0]);
 
 // 64x8 wide.
-const wide = (): Raster.RasterImage => image(64, 8, (x, y) => [(x * 4) % 256, y * 30, 200, 255]);
+const wide = (): Raster.RasterImage =>
+  image(64, 8, (left, right) => [(left * 4) % 256, right * 30, 200, 255]);
 
 // 8x64 tall.
-const tall = (): Raster.RasterImage => image(8, 64, (x, y) => [(y * 4) % 256, x * 30, 60, 255]);
+const tall = (): Raster.RasterImage =>
+  image(8, 64, (left, right) => [(right * 4) % 256, left * 30, 60, 255]);
 
 // A single pixel.
 const pixel = (): Raster.RasterImage => raster(1, 1, Uint8Array.from([12, 34, 56, 255]));
@@ -238,9 +249,9 @@ describe("ThumbHash", () => {
       assert.strictEqual(decoded.width, reference.decoded.w);
       assert.strictEqual(decoded.height, reference.decoded.h);
       const expected = referencePixels[index] ?? [];
-      Array.forEach(reference.decoded.pixels, ([x, y], pixelIndex) => {
+      Array.forEach(reference.decoded.pixels, ([xValue, yValue], pixelIndex) => {
         assert.deepStrictEqual(
-          Raster.pixel(decoded, x, y),
+          Raster.pixel(decoded, xValue, yValue),
           Option.some(expected[pixelIndex] ?? []),
         );
       });
@@ -250,11 +261,11 @@ describe("ThumbHash", () => {
   it("reads the same average colours as the reference implementation", () => {
     Array.forEach(references, (reference) => {
       const color = unwrap(ThumbHash.averageColor(Uint8Array.from(reference.hash)));
-      const [r, g, b, a] = reference.average;
-      assert.closeTo(color.coords[0], r, 1e-9);
-      assert.closeTo(color.coords[1], g, 1e-9);
-      assert.closeTo(color.coords[2], b, 1e-9);
-      assert.closeTo(color.alpha, a, 1e-9);
+      const [result, group, second, first] = reference.average;
+      assert.closeTo(color.coords[0], result, 1e-9);
+      assert.closeTo(color.coords[1], group, 1e-9);
+      assert.closeTo(color.coords[2], second, 1e-9);
+      assert.closeTo(color.alpha, first, 1e-9);
     });
   });
 
@@ -268,13 +279,18 @@ describe("ThumbHash", () => {
   });
 
   it("encodes a raster above 100x100, keeping an aspect ratio close to the original's", () => {
-    const w = 250;
-    const h = 100;
+    const weight = 250;
+    const step = 100;
     const hash = ThumbHash.encode(
-      image(w, h, (x, y) => [(x * 7 + y) % 256, (x + y * 13) % 256, (x + y * 29) % 256, 255]),
+      image(weight, step, (left, right) => [
+        (left * 7 + right) % 256,
+        (left + right * 13) % 256,
+        (left + right * 29) % 256,
+        255,
+      ]),
     );
     const ratio = unwrap(ThumbHash.aspectRatio(hash));
-    assert.closeTo(ratio, w / h, 0.5);
+    assert.closeTo(ratio, weight / step, 0.5);
     // The scaled hash decodes like any other.
     assert.isTrue(Result.isSuccess(ThumbHash.decode(hash)));
   });

@@ -24,7 +24,7 @@ interface Resource {
   readonly data: Uint8Array;
 }
 
-const even = (n: number): number => n + (n % 2);
+const even = (count: number): number => count + (count % 2);
 
 const resources = (payload: Uint8Array): Option.Option<ReadonlyArray<Resource>> => {
   const found: Array<Resource> = [];
@@ -65,10 +65,10 @@ const lengthAt = (data: Uint8Array, at: number): Option.Option<readonly [number,
     return Option.some([length, 0]);
   }
   const count = length & 0x7fff;
-  const bytes = Array.makeBy(count, (i) => data[at + 2 + i] ?? 0);
+  const bytes = Array.makeBy(count, (index) => data[at + 2 + index] ?? 0);
   return count === 0 || count > 4
     ? Option.none()
-    : Option.some([Array.reduce(bytes, 0, (n, b) => n * 256 + b), count]);
+    : Option.some([Array.reduce(bytes, 0, (total, byte) => total * 256 + byte), count]);
 };
 
 const datasets = (data: Uint8Array): Option.Option<ReadonlyArray<Dataset>> => {

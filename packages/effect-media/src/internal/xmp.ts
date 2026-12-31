@@ -27,14 +27,17 @@ const NAMESPACE = /xmlns:([A-Za-z_][\w.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 // Left behind only if the packet hides coordinates where the patterns cannot see them.
 const COORDINATES = /GPS(?:Latitude|Longitude)/;
 
-const escape = (text: string): string => text.replace(/[.\\-]/g, (c) => `\\${c}`);
+const escape = (text: string): string => text.replace(/[.\\-]/g, (character) => `\\${character}`);
 
 const removeProperties = (xml: string, prefix: string, names: string): string => {
-  const p = escape(prefix);
+  const escapeText = escape(prefix);
   return xml
-    .replace(new RegExp(`\\s+${p}:(?:${names})\\s*=\\s*(?:"[^"]*"|'[^']*')`, "g"), "")
-    .replace(new RegExp(`<${p}:(?:${names})\\b[^>]*/>`, "g"), "")
-    .replace(new RegExp(`<${p}:(${names})\\b[^>]*>[\\s\\S]*?</${p}:\\1\\s*>`, "g"), "");
+    .replace(new RegExp(`\\s+${escapeText}:(?:${names})\\s*=\\s*(?:"[^"]*"|'[^']*')`, "g"), "")
+    .replace(new RegExp(`<${escapeText}:(?:${names})\\b[^>]*/>`, "g"), "")
+    .replace(
+      new RegExp(`<${escapeText}:(${names})\\b[^>]*>[\\s\\S]*?</${escapeText}:\\1\\s*>`, "g"),
+      "",
+    );
 };
 
 /**
@@ -49,13 +52,16 @@ export const withoutLocation = (packet: Uint8Array): Option.Option<Uint8Array> =
   if (!xml.includes("<x:xmpmeta") && !xml.includes("rdf:RDF")) {
     return Option.none();
   }
-  const defaults = Array.from(xml.matchAll(DEFAULT_NAMESPACE), ([, d, s]) => d ?? s ?? "");
+  const defaults = Array.from(
+    xml.matchAll(DEFAULT_NAMESPACE),
+    ([, digits, text]) => digits ?? text ?? "",
+  );
   if (defaults.some((namespace) => targets.some((target) => target.namespace === namespace))) {
     return Option.none();
   }
-  const bindings = Array.from(xml.matchAll(NAMESPACE), ([, prefix = "", d, s]) => ({
+  const bindings = Array.from(xml.matchAll(NAMESPACE), ([, prefix = "", digits, text]) => ({
     prefix,
-    namespace: d ?? s ?? "",
+    namespace: digits ?? text ?? "",
   }));
   const edited = targets.reduce(
     (text, { namespace, names }) =>

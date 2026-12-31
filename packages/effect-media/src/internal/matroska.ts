@@ -74,7 +74,7 @@ const size = (
   height: Option.Option<number>,
 ): Option.Option<Geometry.Size> =>
   Option.zipWith(width, height, Geometry.size).pipe(
-    Option.filter((s) => s.width > 0 && s.height > 0),
+    Option.filter((state) => state.width > 0 && state.height > 0),
   );
 
 const videoTrack = (bytes: Uint8Array, id: number, codecId: string, video: Ebml.Element): Track => {
@@ -99,7 +99,9 @@ const videoTrack = (bytes: Uint8Array, id: number, codecId: string, video: Ebml.
     codecId,
     codedSize,
     displayedSize:
-      rotation % 180 === 0 ? shown : Option.map(shown, (s) => Geometry.size(s.height, s.width)),
+      rotation % 180 === 0
+        ? shown
+        : Option.map(shown, (state) => Geometry.size(state.height, state.width)),
     rotation,
   });
 };

@@ -19,7 +19,7 @@ const scene = (width: number, height: number, transparent: boolean) => `
   <circle cx="300" cy="300" r="160" fill="#bc4b51"/>
   <circle cx="820" cy="420" r="220" fill="#5b8e7d" fill-opacity="0.8"/>
   <rect x="80" y="600" width="1040" height="120" fill="#2e2e3a"/>
-  ${Array.from({ length: 24 }, (_, i) => `<rect x="${100 + i * 42}" y="620" width="20" height="80" fill="#f4e285"/>`).join("")}
+  ${Array.from({ length: 24 }, (_, index) => `<rect x="${100 + index * 42}" y="620" width="20" height="80" fill="#f4e285"/>`).join("")}
 </svg>`;
 
 const photo = sharp(Buffer.from(scene(1200, 800, false)));
@@ -51,9 +51,9 @@ await writeFile(
 type Rgb = readonly [number, number, number];
 const quadrants = (topLeft: Rgb, topRight: Rgb, bottomLeft: Rgb, bottomRight: Rgb) =>
   Buffer.from(
-    Array.from({ length: 32 * 64 }, (_, i) => {
-      const [left, right] = i < 16 * 64 ? [topLeft, topRight] : [bottomLeft, bottomRight];
-      return i % 64 < 32 ? left : right;
+    Array.from({ length: 32 * 64 }, (_, index) => {
+      const [left, right] = index < 16 * 64 ? [topLeft, topRight] : [bottomLeft, bottomRight];
+      return index % 64 < 32 ? left : right;
     }).flat(),
   );
 const upright = quadrants([255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]);
@@ -71,13 +71,13 @@ const step = async (
 // The inverse of the display transform for each orientation.
 const toStored: ReadonlyArray<readonly [number, ReadonlyArray<(s: Sharp) => Sharp>]> = [
   [1, []],
-  [2, [(s) => s.flop()]],
-  [3, [(s) => s.rotate(180)]],
-  [4, [(s) => s.flip()]],
-  [5, [(s) => s.flop(), (s) => s.rotate(270)]],
-  [6, [(s) => s.rotate(270)]],
-  [7, [(s) => s.flop(), (s) => s.rotate(90)]],
-  [8, [(s) => s.rotate(90)]],
+  [2, [(state) => state.flop()]],
+  [3, [(state) => state.rotate(180)]],
+  [4, [(state) => state.flip()]],
+  [5, [(state) => state.flop(), (state) => state.rotate(270)]],
+  [6, [(state) => state.rotate(270)]],
+  [7, [(state) => state.flop(), (state) => state.rotate(90)]],
+  [8, [(state) => state.rotate(90)]],
 ];
 for (const [orientation, ops] of toStored) {
   let image = { data: upright, width: 64, height: 32 };
