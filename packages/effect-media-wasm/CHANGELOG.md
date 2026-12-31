@@ -1,5 +1,15 @@
 # @thomasfosterau/effect-media-wasm
 
+## 0.4.1
+
+### Patch Changes
+
+- [#124](https://github.com/thomasfosterau/effect-media/pull/124) [`7660c7e`](https://github.com/thomasfosterau/effect-media/commit/7660c7e5237af286636a3733f74fd819a1e4e668) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Spell out the one-letter parameter names in the declarations and doc comments, so an editor shows what each argument is. Behaviour is unchanged.
+
+- [#126](https://github.com/thomasfosterau/effect-media/pull/126) [`406e937`](https://github.com/thomasfosterau/effect-media/commit/406e9374f0a4bdce7bf598d230f614a87c2607b8) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Bundlers now drop the parts of the library an app doesn't use: the calls each module makes while loading are marked pure.
+- Updated dependencies [[`7660c7e`](https://github.com/thomasfosterau/effect-media/commit/7660c7e5237af286636a3733f74fd819a1e4e668), [`406e937`](https://github.com/thomasfosterau/effect-media/commit/406e9374f0a4bdce7bf598d230f614a87c2607b8)]:
+  - @thomasfosterau/effect-media@0.4.1
+
 ## 0.4.0
 
 ### Minor Changes
