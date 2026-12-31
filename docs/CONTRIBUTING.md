@@ -13,15 +13,16 @@ Read the [README](../README.md) first. Agents should also read [AGENTS.md](../AG
 
 [Vite+](https://viteplus.dev) (`vp`) manages Node and pnpm; use it rather than calling them directly (`vp exec <bin>`, not `npx`). The repository is a pnpm workspace: the core package lives in `packages/effect-media`, each backend has its own package beside it (`effect-media-sharp`, `effect-media-wasm`, `effect-media-cloudflare`), and `packages/conformance` holds the private test suite and fixtures every backend runs. Workspace packages resolve each other's TypeScript source through the `effect-media-source` export condition, so nothing needs building before it is type-checked or tested.
 
-| Command            | What it does                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| `vp install`       | Dependencies, git hooks, and the Effect-patched `tsc`, Oxlint and tsrs (`prepare`)       |
-| `vp check`         | Format, and type-aware lint with the Oxlint, `@effect/tsgo` and `@enfect/oxlint` rules   |
-| `vp run check`     | The type gate: each package's `src` (no Node types), then its tests                      |
-| `vp run test:unit` | Unit and property tests (Vitest through `@effect/vitest`)                                |
-| `vp run build`     | `vp pack`: one ESM module and declaration file per public module                         |
-| `vp run ci`        | All of the above, in order: the single CI command                                        |
-| `vp run fallow`    | [Fallow](https://docs.fallow.tools): dead code, dependencies, duplication and complexity |
+| Command                 | What it does                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `vp install`            | Dependencies, git hooks, and the Effect-patched `tsc`, Oxlint and tsrs (`prepare`)                                           |
+| `vp check`              | Format, and type-aware lint with the Oxlint, `@effect/tsgo` and `@enfect/oxlint` rules                                       |
+| `vp run check`          | The type gate: each package's `src` (no Node types), then its tests                                                          |
+| `vp run test:unit`      | Unit and property tests (Vitest through `@effect/vitest`)                                                                    |
+| `vp run build`          | `vp pack`: one ESM module and declaration file per public module                                                             |
+| `vp run bundle:budgets` | Checks what each entry costs an app, and that it tree-shakes, against `bundle-budgets.json`; `-- --write` resets the budgets |
+| `vp run ci`             | All of the above, in order: the single CI command                                                                            |
+| `vp run fallow`         | [Fallow](https://docs.fallow.tools): dead code, dependencies, duplication and complexity                                     |
 
 The pre-commit hook ([.vite-hooks/pre-commit](../.vite-hooks/pre-commit)) runs `vp staged` and then `vp run fallow:audit`, which fails only on findings the change introduces against `origin/main`. Fallow's findings are guidance; trace "unused" code before deleting it (`vp exec fallow dead-code --trace <file>:<export>`).
 
@@ -60,6 +61,7 @@ Both need a `GITHUB_TOKEN` with admin access to this repository, and `CLOUDFLARE
 
 - Use Effect v4 idioms throughout, and prefer Effect's own modules (`Option`, `Result`, `Array`, `Match`, `Schema`, `Stream`, …) to re-inventing them. Exceptions: non-Effect APIs (codecs, platform media APIs), adapted at the edge, and hot paths where a measurement shows plain code is needed. Read the installed `effect` package (`node_modules/effect/`) rather than guessing at its API.
 - Exports follow Effect v4's layout: `index.ts` re-exports each module as a PascalCase namespace (`export * as Foo from "./Foo.ts"`), and each module is also importable through its own PascalCase subpath (`./Foo`).
+- **Tree shaking.** An app that uses one export must not ship the rest: `vp pack` writes one file per module (`unbundle`), so `export * as X` stays a namespace a bundler can take apart, and `scripts/pure-calls.ts` marks every call a module makes while loading as pure. So a call made for its effect is a statement of its own, never the value of a `const`.
 - Fix lint findings rather than disabling rules; a rule is turned off only in config, scoped and with its reason.
 
 ### Comments

@@ -1,0 +1,102 @@
+{
+  "@thomasfosterau/effect-media": {
+    "gzip": 39300,
+    "unused": 2200
+  },
+  "@thomasfosterau/effect-media/ByteSource": {
+    "gzip": 200,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media/CaptureTime": {
+    "gzip": 6800,
+    "unused": 1900
+  },
+  "@thomasfosterau/effect-media/Color": {
+    "gzip": 2900,
+    "unused": 100
+  },
+  "@thomasfosterau/effect-media/Encoded": {
+    "gzip": 9000,
+    "unused": 1900
+  },
+  "@thomasfosterau/effect-media/Exif": {
+    "gzip": 13100,
+    "unused": 1900
+  },
+  "@thomasfosterau/effect-media/Geometry": {
+    "gzip": 1200,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media/Image": {
+    "gzip": 11600,
+    "unused": 2200
+  },
+  "@thomasfosterau/effect-media/ImageBackend": {
+    "gzip": 8100,
+    "unused": 2100
+  },
+  "@thomasfosterau/effect-media/Limits": {
+    "gzip": 600,
+    "unused": 500
+  },
+  "@thomasfosterau/effect-media/MediaError": {
+    "gzip": 800,
+    "unused": 500
+  },
+  "@thomasfosterau/effect-media/MediaType": {
+    "gzip": 2800,
+    "unused": 1200
+  },
+  "@thomasfosterau/effect-media/Raster": {
+    "gzip": 3200,
+    "unused": 500
+  },
+  "@thomasfosterau/effect-media/ThumbHash": {
+    "gzip": 3800,
+    "unused": 500
+  },
+  "@thomasfosterau/effect-media/Transform": {
+    "gzip": 2900,
+    "unused": 500
+  },
+  "@thomasfosterau/effect-media/Video": {
+    "gzip": 11000,
+    "unused": 1600
+  },
+  "@thomasfosterau/effect-media/Xmp": {
+    "gzip": 5800,
+    "unused": 1900
+  },
+  "@thomasfosterau/effect-media-cloudflare": {
+    "gzip": 2400,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-cloudflare/CloudflareImagesBackend": {
+    "gzip": 2300,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-sharp": {
+    "gzip": 2000,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-sharp/SharpBackend": {
+    "gzip": 1800,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-wasm": {
+    "gzip": 3600,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-wasm/WasmBackend": {
+    "gzip": 2400,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-wasm/WasmNode": {
+    "gzip": 3500,
+    "unused": 0
+  },
+  "@thomasfosterau/effect-media-wasm/WasmSvg": {
+    "gzip": 1500,
+    "unused": 0
+  }
+}

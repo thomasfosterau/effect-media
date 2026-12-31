@@ -60,6 +60,32 @@ export default defineConfig({
     },
     options: { typeAware: true, typeCheck: true },
     overrides: [
+      // Run by Node and Vite themselves, outside any Effect runtime.
+      {
+        files: ["scripts/bundle-budgets.ts", "scripts/pure-calls.ts"],
+        rules: {
+          "effect/avoid-direct-json": "off",
+          "effect/avoid-native-fetch": "off",
+          "effect/avoid-native-object-helpers": "off",
+          "effect/avoid-node-imports": "off",
+          "effect/avoid-process-env": "off",
+          "effect/avoid-sync-fs": "off",
+          "effect/avoid-try-catch": "off",
+          "effect/avoid-untagged-errors": "off",
+          "effect/casting-awareness": "off",
+          "effect/imperative-loops": "off",
+          "effect/no-length-comparison": "off",
+          "effect/no-runtime-typeof": "off",
+          "effect/no-unsafe-dictionary-type": "off",
+          "effect/prefer-array-match": "off",
+          "effect/prefer-effect-is": "off",
+          "effect/prefer-option-over-null": "off",
+          "effect/use-command-executor-service": "off",
+          "effect/use-console-service": "off",
+          "effect/use-filesystem-service": "off",
+          "effect/use-path-service": "off",
+        },
+      },
       {
         // The byte-stream walker the metadata parsers share: a loop, because
         // recursion over a file's segments could overflow the stack.
@@ -138,6 +164,14 @@ export default defineConfig({
       "test:unit": {
         command: "vp run -r test run",
       },
+      // What each public entry costs an app, against bundle-budgets.json:
+      // fails when one outgrows its budget or stops tree-shaking. `-- --write`
+      // resets the budgets to today's sizes plus 10%.
+      "bundle:budgets": {
+        command: "node scripts/bundle-budgets.ts",
+        dependsOn: ["build"],
+        cache: false,
+      },
       fallow: {
         command: "vp exec fallow",
         cache: false,
@@ -157,6 +191,7 @@ export default defineConfig({
           "vp run check",
           "vp run test:unit",
           "vp run build",
+          "vp run bundle:budgets",
           "pnpm audit --audit-level high",
         ],
         cache: false,

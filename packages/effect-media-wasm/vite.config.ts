@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus";
+import { pureCalls } from "../../scripts/pure-calls.ts";
 
 export default defineConfig({
   pack: {
@@ -10,6 +11,7 @@ export default defineConfig({
     },
     platform: "neutral",
     unbundle: true,
+    plugins: [pureCalls()],
     dts: { generator: "tsgo" },
     sourcemap: true,
   },
